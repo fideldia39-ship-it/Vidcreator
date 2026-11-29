@@ -328,6 +328,19 @@ input[type=date]{width:100%;background:var(--surface);border:1px solid var(--lin
 .pv-blank{position:absolute;inset:0;background:linear-gradient(135deg,#0a1626,#103a3a)}
 .pv-cap{position:absolute;left:6%;right:6%;bottom:7%;text-align:center;color:#fff;font-weight:800;font-size:clamp(14px,4.2vw,22px);line-height:1.3;text-shadow:0 2px 6px rgba(0,0,0,.95);white-space:pre-line}
 
+.shotw{border-bottom:1px solid var(--line)}.shotw:last-child{border-bottom:0}
+.src{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;margin:0 6px 0 0;vertical-align:1px;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--text)}
+.src-texto{background:color-mix(in srgb,#6a5cff 16%,transparent)}.src-stock{background:color-mix(in srgb,#2f6bff 16%,transparent)}
+.shotd{margin:0 0 8px 32px;font-size:13px;color:var(--muted)}.shotd summary{cursor:pointer;font-weight:600;color:var(--accent);list-style:none}.shotd summary::-webkit-details-marker{display:none}
+.shotd p{margin:6px 0;line-height:1.5}.srch{display:flex;flex-direction:column;gap:8px}.srch input{width:100%}
+.srch .links{display:flex;flex-wrap:wrap;gap:8px}.srch .links a{padding:5px 10px;border:1px solid var(--line);border-radius:99px;color:var(--text);text-decoration:none;font-weight:600;font-size:12.5px}
+.srch .links a:hover{border-color:var(--accent)}
+.guia summary{cursor:pointer}.guia ul{margin:10px 0 0;padding-left:18px;display:grid;gap:8px;font-size:14px;line-height:1.5}.guia a{color:var(--accent)}
+#dropz{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(4px);pointer-events:none}
+#dropz.on{display:flex}#dropz div{border:2px dashed var(--accent);border-radius:24px;padding:48px 64px;font-weight:800;font-size:22px;background:var(--surface)}
+.kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--muted)}
+.nav-keys{display:none}
+@media (min-width:900px){.nav-keys{display:block;margin-top:auto;padding:0 10px 10px;font-size:12px;color:var(--muted);line-height:2}.nav-keys+.nav-ver{margin-top:0}}
 /* ===== 1.8: diseño ===== */
 body{background:radial-gradient(900px 420px at 50% -140px,color-mix(in srgb,var(--accent) 11%,transparent),transparent 72%),var(--bg);background-attachment:fixed}
 #app>*{animation:rise .28s ease both}
@@ -402,11 +415,19 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
   textarea.script{min-height:420px}
   .panel{left:50%;right:auto;width:min(700px,92vw);transform:translateX(-50%);bottom:4vh;max-height:90vh;border-radius:22px;border:1px solid var(--line)}
 }
+@media (min-width:1280px){
+  body.has-nav #app{max-width:1100px}
+  body:not(.has-nav) #app{max-width:960px}
+  .plist{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .grid3{grid-template-columns:repeat(4,minmax(0,1fr))}
+  textarea.script{min-height:520px;font-size:16px;line-height:1.65}
+}
 </style>
 </head>
 <body>
 <div id="app"><div class="top"><div class="brand">VidCreator</div></div><div class="skel"></div><div class="skel"></div></div>
 <nav id="nav" aria-label="Principal" hidden></nav>
+<div id="dropz"><div>Suelta aquí tus fotos y videos</div></div>
 <div id="sheet" hidden></div>
 <div id="toast" hidden></div>
 <div id="upd" hidden><span>Hay una versión nueva de VidCreator.</span><button class="btn sm primary" id="updBtn">Actualizar</button></div>
@@ -418,7 +439,7 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 
 <script>
 "use strict";
-const APP_VERSION = "1.8.1";
+const APP_VERSION = "1.9.0";
 /* =========================================================
    VidCreator — app instalable (PWA)
    Datos en el teléfono (IndexedDB). IA y voces IA vía /api (Vercel).
@@ -990,10 +1011,54 @@ function promptIdeasCanal(niche, existing) {
     (existing ? "Ya tiene estas ideas, no las repitas: " + existing + "\n" : "") +
     'Formato: JSON array [{"titulo": "título provisional", "angulo": "qué lo hace distinto, máximo 15 palabras", "formato": "historia|tutorial|lista|error|comparacion"}]';
 }
+/* ---------- guía de tomas: de dónde sacar cada imagen o video ---------- */
+const FUENTES = {
+  pantalla: { n: "Grabar pantalla", how: "En el celular: desliza el panel rápido y toca «Grabar pantalla». En la compu: Windows + Alt + R (Xbox Game Bar) o OBS Studio. Tapa claves y datos privados antes de grabar. Es material propio." },
+  grabar: { n: "Grabar tú", how: "Con el celular en horizontal, luz de ventana de frente y 10 a 15 segundos por toma, sin hablar (tu voz se graba aparte). Es material propio." },
+  foto: { n: "Foto tuya", how: "Una foto que tomes tú con el celular: tu escritorio, tu libreta, tu café, tu lugar de trabajo. Evita fotos bajadas de internet. Es material propio." },
+  texto: { n: "Texto en pantalla", how: "No necesita archivo: se hace en el editor con una frase de 3 a 6 palabras, letra grande y fondo liso. Si lo quieres como imagen, hazlo en la pestaña Miniatura y descárgalo." },
+  stock: { n: "Stock gratis", how: "Úsalo corto (3 a 5 segundos) y poco: máximo 2 o 3 clips por video. Al subirlo, márcalo como «Stock» en esta pestaña. Revisa la licencia de cada archivo." }
+};
+function shotFuente(s) {
+  if (s.fuente && FUENTES[s.fuente]) return s.fuente;
+  const t = (s.toma || "") + " " + (s.tipo || "");
+  if (/pantalla|studio|\bapp\b|captura/i.test(t)) return "pantalla";
+  if (/texto|contador|banner|logo|miniatura|frase/i.test(t)) return "texto";
+  if (/stock|clip|archivo/i.test(t)) return "stock";
+  if (/foto/i.test(t)) return "foto";
+  return "grabar";
+}
+function stockLinks(q) {
+  const e = encodeURIComponent(String(q || "").trim()).replace(/%20/g, "-");
+  const e2 = encodeURIComponent(String(q || "").trim());
+  return '<a href="https://www.pexels.com/search/videos/' + e + '/" target="_blank" rel="noopener">Pexels · videos</a>' +
+    '<a href="https://pixabay.com/videos/search/' + e + '/" target="_blank" rel="noopener">Pixabay · videos</a>' +
+    '<a href="https://www.pexels.com/search/' + e + '/" target="_blank" rel="noopener">Pexels · fotos</a>' +
+    '<a href="https://unsplash.com/s/photos/' + e2 + '" target="_blank" rel="noopener">Unsplash · fotos</a>';
+}
+function shotHelp(s) {
+  const f = shotFuente(s); const F = FUENTES[f];
+  const q = s.buscar || (f === "stock" ? "" : "");
+  let h = "<p>" + esc(F.how) + "</p>";
+  if (f === "stock") {
+    h += '<div class="srch"><input type="text" class="f-buscar" data-shot-q="' + s.id + '" value="' + esc(q) + '" placeholder="Qué buscar, en inglés. Ej: sunrise city"><span class="links">' + (q ? stockLinks(q) : '<em class="muted">Escribe qué buscar y aparecen los enlaces</em>') + "</span></div>";
+  }
+  return '<details class="shotd"><summary>Cómo y dónde sacarlo</summary>' + h + "</details>";
+}
+const GUIA_FUENTES = '<details class="card guia"><summary><b>¿De dónde saco imágenes y videos?</b></summary>' +
+  "<ul>" +
+  "<li><b>Lo tuyo (lo mejor):</b> la pantalla de tu celular o compu, tu escritorio, tus manos, tus libretas, fotos que tomes tú. Es lo que más te diferencia y no tiene problemas de derechos.</li>" +
+  '<li><b>Stock gratis:</b> <a href="https://www.pexels.com/videos/" target="_blank" rel="noopener">Pexels</a>, <a href="https://pixabay.com/videos/" target="_blank" rel="noopener">Pixabay</a> y <a href="https://mixkit.co/free-stock-video/" target="_blank" rel="noopener">Mixkit</a> para video; <a href="https://unsplash.com/" target="_blank" rel="noopener">Unsplash</a> para fotos. Sirven para dar ambiente, no para llenar el video.</li>' +
+  "<li><b>Música y efectos:</b> la Biblioteca de audio de YouTube Studio (menú Contenido de audio) es gratis y evita reclamos de derechos.</li>" +
+  "<li><b>Texto y gráficos:</b> se hacen en la pestaña Miniatura o en el editor. Una frase grande sobre fondo liso funciona muy bien sin mostrar la cara.</li>" +
+  "<li><b>Evita:</b> clips de otros youtubers, películas, series, noticias o música comercial, aunque los encuentres en internet. Eso sí trae reclamos de derechos.</li>" +
+  "<li><b>Proporción sugerida:</b> más de la mitad del video con material propio, y stock en pocos momentos.</li>" +
+  "</ul><p class=\"hint\">Las licencias de cada sitio cambian: antes de usar un archivo, revisa la licencia que aparece en su página.</p></details>";
+
 function promptShots(p) {
-  return "Eres productor de videos de YouTube. A partir de este guión, haz una lista de tomas que el creador pueda grabar él mismo con su teléfono para cubrir la narración. Prioriza material propio y real: su pantalla, sus manos, su escritorio, documentos con datos tapados, lugares y objetos. Nada de stock ni imágenes generadas.\n\n" +
+  return "Eres productor de videos de YouTube. A partir de este guión, haz la lista de imágenes y videos que el creador necesita para cubrir cada parte de la narración. El creador NO muestra su cara: nunca pidas tomas de su cara ni de él hablando a cámara. Prioriza material propio y real que pueda grabar con su celular o su computador: grabaciones de su pantalla, sus manos, su escritorio, sus libretas, objetos y lugares. Más de la mitad debe ser material propio. Usa texto en pantalla para las frases clave. Usa stock gratis solo en 2 o 3 momentos de ambiente. Nada de imágenes generadas por IA ni clips de otros creadores.\n\n" +
     ctx(p) + "\n\nGuión:\n\"\"\"\n" + (p.script || "").slice(0, 8000) + "\n\"\"\"\n\n" +
-    'Formato: JSON array de 6 a 12 tomas [{"seccion": "GANCHO|INTRO|DESARROLLO|CIERRE", "toma": "qué grabar, concreto, máximo 14 palabras", "tipo": "pantalla|manos|cara|lugar|objeto|documento"}]';
+    'Formato: JSON array de 8 a 14 tomas, en el orden del guión [{"seccion": "GANCHO|INTRO|DESARROLLO|CIERRE", "toma": "qué mostrar, concreto, máximo 16 palabras", "fuente": "pantalla|grabar|foto|texto|stock", "buscar": "solo si es stock: 2 a 4 palabras en inglés para buscar el clip, si no, vacío"}]';
 }
 function promptShorts(p) {
   return "Convierte este guión de YouTube en 3 Shorts verticales en español. Cada Short dura 30 a 50 segundos (máximo 110 palabras), se entiende sin ver el video largo, abre con un gancho fuerte en la primera frase y usa solo ideas, datos y experiencias que ya están en el guión: no inventes nada. Cierra invitando a ver el video completo o a comentar.\n\n" +
@@ -1429,7 +1494,7 @@ function renderNav() {
   document.body.classList.toggle("has-nav", !!show); nav.hidden = !show; if (!show) return;
   const on = S.view === "settings" ? "settings" : (S.homeView || "tablero");
   const items = [["tablero", "Videos", "film"], ["calendario", "Calendario", "cal"], ["canal", "Mi canal", "chart"], ["investigar", "Investigar", "search"], ["settings", "Ajustes", "gear"]];
-  nav.innerHTML = '<div class="nav-brand">' + LOGO + "Vid<b>Creator</b></div>" + items.map(([k, l, i]) => '<button class="' + (on === k ? "on" : "") + '" ' + (k === "settings" ? 'data-act="settings"' : 'data-act="homeView" data-v="' + k + '"') + (on === k ? ' aria-current="page"' : "") + ">" + ic(i) + "<span>" + l + "</span></button>").join("") + '<span class="nav-ver">v' + APP_VERSION + "</span>";
+  nav.innerHTML = '<div class="nav-brand">' + LOGO + "Vid<b>Creator</b></div>" + items.map(([k, l, i]) => '<button class="' + (on === k ? "on" : "") + '" ' + (k === "settings" ? 'data-act="settings"' : 'data-act="homeView" data-v="' + k + '"') + (on === k ? ' aria-current="page"' : "") + ">" + ic(i) + "<span>" + l + "</span></button>").join("") + '<div class="nav-keys"><div><span class="kbd">Alt N</span> Nuevo video</div><div><span class="kbd">Alt H</span> Inicio</div><div><span class="kbd">Esc</span> Cerrar panel</div></div><span class="nav-ver">v' + APP_VERSION + "</span>";
 }
 
 function pcard(p) {
@@ -1727,11 +1792,11 @@ function tabMedia(p) {
   }).join("");
   const shots = p.shots || []; const shotsDone = shots.filter(s => s.done).length;
   const shotCard = '<div class="card"><div class="lbl-row"><h3>Lista de tomas</h3><span class="mono muted">' + shotsDone + " / " + shots.length + "</span></div>" +
-    (shots.length ? "<div>" + shots.map(s => '<label class="shot' + (s.done ? " done" : "") + '"><input type="checkbox" data-shot="' + s.id + '"' + (s.done ? " checked" : "") + '><span><span class="sec">' + esc(s.seccion || "TOMA") + "</span> " + esc(s.toma) + '</span><button class="x" data-act="rmShot" data-id="' + s.id + '" aria-label="Quitar toma">' + ic("x") + "</button></label>").join("") + "</div>"
+    (shots.length ? "<div>" + shots.map(s => '<div class="shotw"><label class="shot' + (s.done ? " done" : "") + '"><input type="checkbox" data-shot="' + s.id + '"' + (s.done ? " checked" : "") + '><span><span class="sec">' + esc(s.seccion || "TOMA") + '</span><span class="src src-' + shotFuente(s) + '">' + FUENTES[shotFuente(s)].n + "</span> " + esc(s.toma) + '</span><button class="x" data-act="rmShot" data-id="' + s.id + '" aria-label="Quitar toma">' + ic("x") + "</button></label>" + shotHelp(s) + "</div>").join("") + "</div>"
       : '<p class="hint">Qué grabar para cada parte del guión: tu pantalla, tus manos, tu escritorio, el lugar del que hablas.</p>') +
     '<div class="row"><input type="text" id="f-shot" placeholder="Agregar una toma" enterkeyhint="done"><button class="btn" data-act="addShot">Agregar</button></div>' +
     '<button class="btn" data-act="genShots"' + (S.busy.shots ? " disabled" : "") + ">" + ic("wand") + (shots.length ? "Rehacer la lista desde mi guión" : "Crear la lista desde mi guión") + "</button>" + busyUI("shots") + aiNote() + "</div>";
-  return '<section class="stack">' + shotCard +
+  return '<section class="stack">' + shotCard + GUIA_FUENTES +
     '<div class="card msum"><div class="lbl-row"><span>Origen del material</span><span class="mono muted">' + m.length + " archivos</span></div>" +
     '<div class="bar"><i class="o-propio" style="width:' + pct("propio") + '%;background:var(--oc)"></i><i class="o-stock" style="width:' + pct("stock") + '%;background:var(--oc)"></i><i class="o-ia" style="width:' + pct("ia") + '%;background:var(--oc)"></i></div>' +
     '<div class="legend-row"><span class="o-propio"><i></i>Propio ' + c("propio") + '</span><span class="o-stock"><i></i>Stock ' + c("stock") + '</span><span class="o-ia"><i></i>IA ' + c("ia") + "</span></div></div>" +
@@ -2299,7 +2364,7 @@ function buildPkg(p) {
 }
 
 const FIRST_SCRIPT = "[GANCHO]\n¿Se puede ganar dinero en YouTube empezando desde cero? Eso es lo que voy a comprobar, con este canal, a la vista de todos. Y los temas los van a elegir ustedes.\n\n[INTRO]\nHola, soy Fidel y este es mi primer video. Hoy empiezo en el mundo de las redes y quiero saber si de verdad se pueden generar ingresos en YouTube.\nPero más que eso, este canal es para mejorar nuestra vida: hábitos, mentalidad, dinero, metas... y todas esas dudas que ustedes tienen, y yo también.\n[AÑADE: una duda tuya que quieras investigar. Ejemplo: \"¿Por qué me cuesta tanto ser constante?\"]\nY quiero demostrar que sí se puede.\n\n[DESARROLLO]\nCada semana voy a tomar una duda de ustedes, la voy a investigar y la voy a probar yo mismo, con resultados reales. Si me sugieren un tema, ese es el que sigue.\n\nMi primera meta: llegar a los primeros 50 suscriptores en 5 meses. Jajaja, le puse ese plazo porque todo esto es nuevo para mí, pero lo voy a intentar.\n\n¿Cómo empecé? Primero, el nombre. Fue lo más difícil, la verdad.\n[AÑADE: cómo se te ocurrió \"Catalizador de Crecimiento\" y qué significa para ti]\nDespués, crear el canal. Eso fue fácil.\nY por último, la foto, el banner y la descripción.\n[AÑADE: la parte que más te costó o te sorprendió]\n\nY nada, el canal ya está listo.\n\n[CIERRE]\nSi quieres acompañarme en esto, suscríbete, así no te pierdes ni un video.\nY ahora cuéntame en los comentarios: ¿cuál es el primer tema que quieres que investigue?\nNos vemos en el próximo.";
-const FIRST_SHOTS = [{"seccion": "GANCHO", "toma": "Texto grande sobre fondo oscuro: «¿Ganar dinero en YouTube desde cero?»"}, {"seccion": "INTRO", "toma": "Banner o logo del canal en pantalla + 1 clip de stock corto (amanecer o ciudad)"}, {"seccion": "INTRO", "toma": "Texto en pantalla: «Hábitos · Mentalidad · Dinero · Metas»"}, {"seccion": "DESARROLLO", "toma": "Texto: «Cada semana: una duda tuya, probada por mí»"}, {"seccion": "DESARROLLO", "toma": "Pantalla: contador de suscriptores en 0 y texto «Meta: 50 en 5 meses»"}, {"seccion": "DESARROLLO", "toma": "Grabación de pantalla del celular: buscar el nombre del canal (YouTube Studio)"}, {"seccion": "DESARROLLO", "toma": "Grabación de pantalla: crear el canal, paso a paso"}, {"seccion": "DESARROLLO", "toma": "Grabación de pantalla: subir la foto, el banner y la descripción"}, {"seccion": "CIERRE", "toma": "Texto: «¿Qué tema investigo primero? Comenta» + botón de suscribirse"}];
+const FIRST_SHOTS = [{"seccion": "GANCHO", "fuente": "texto", "toma": "Texto grande sobre fondo oscuro: «¿Ganar dinero en YouTube desde cero?»", "buscar": ""}, {"seccion": "INTRO", "fuente": "texto", "toma": "Banner o logo del canal en pantalla, con la frase «Catalizador de Crecimiento»", "buscar": ""}, {"seccion": "INTRO", "fuente": "stock", "toma": "Clip corto de amanecer o ciudad mientras dices quién eres", "buscar": "sunrise city timelapse"}, {"seccion": "INTRO", "fuente": "texto", "toma": "Texto en pantalla: «Hábitos · Mentalidad · Dinero · Metas»", "buscar": ""}, {"seccion": "DESARROLLO", "fuente": "texto", "toma": "Texto: «Cada semana: una duda tuya, probada por mí»", "buscar": ""}, {"seccion": "DESARROLLO", "fuente": "texto", "toma": "Pantalla de «Meta: 50 suscriptores en 5 meses» con el contador en 0", "buscar": ""}, {"seccion": "DESARROLLO", "fuente": "pantalla", "toma": "Grabación de pantalla: buscar el nombre del canal en YouTube Studio", "buscar": ""}, {"seccion": "DESARROLLO", "fuente": "pantalla", "toma": "Grabación de pantalla: crear el canal, paso a paso", "buscar": ""}, {"seccion": "DESARROLLO", "fuente": "pantalla", "toma": "Grabación de pantalla: subir la foto, el banner y la descripción", "buscar": ""}, {"seccion": "CIERRE", "fuente": "texto", "toma": "Texto: «¿Qué tema investigo primero? Comenta» + botón de suscribirse", "buscar": ""}];
 /* ---------- acciones ---------- */
 async function act(name, el) {
   const p = cur(); const d = el.dataset;
@@ -2309,7 +2374,7 @@ async function act(name, el) {
       if ((p.script || "").trim() && !confirm("Esto reemplaza el guión de este video por el mejorado (puedes deshacerlo). ¿Seguir?")) break;
       p.scriptPrev = p.script || ""; p.script = FIRST_SCRIPT;
       if (!(p.topic || "").trim()) p.topic = "Primer video: ¿se puede ganar dinero en YouTube desde cero?";
-      p.shots = FIRST_SHOTS.map(x => ({ id: uid(), seccion: x.seccion, toma: x.toma, tipo: "", done: false }));
+      p.shots = FIRST_SHOTS.map(x => ({ id: uid(), seccion: x.seccion, toma: x.toma, fuente: x.fuente, buscar: x.buscar || "", tipo: "", done: false }));
       touch(p); save(p.id); render(); toast("Guión y lista de tomas cargados. Completa los [AÑADE]"); break;
     }
     case "new": {
@@ -2568,7 +2633,7 @@ async function act(name, el) {
     case "genShots": {
       if (!(p.script || "").trim()) { toast("Escribe tu guión primero."); break; }
       const r = await askJSON("shots", "Armando la lista de tomas", promptShots(p));
-      if (Array.isArray(r)) { p.shots = r.filter(x => x && x.toma).slice(0, 15).map(x => ({ id: uid(), seccion: String(x.seccion || "TOMA").toUpperCase().slice(0, 12), toma: String(x.toma).slice(0, 140), tipo: String(x.tipo || ""), done: false })); touch(p); save(p.id); render(); }
+      if (Array.isArray(r)) { p.shots = r.filter(x => x && x.toma).slice(0, 16).map(x => ({ id: uid(), seccion: String(x.seccion || "TOMA").toUpperCase().slice(0, 12), toma: String(x.toma).slice(0, 140), tipo: String(x.tipo || ""), fuente: FUENTES[x.fuente] ? x.fuente : "", buscar: String(x.buscar || "").slice(0, 60), done: false })); touch(p); save(p.id); render(); }
       break;
     }
 
@@ -2872,13 +2937,37 @@ const onInput = e => {
   }
 };
 document.addEventListener("input", onInput);
-document.addEventListener("change", e => { if (e.target.type === "date" || e.target.type === "month" || e.target.tagName === "SELECT") onInput(e); });
+document.addEventListener("change", e => { if (e.target.dataset && e.target.dataset.shotQ) { const q = cur(); const sh = q && (q.shots || []).find(x => x.id === e.target.dataset.shotQ); if (sh) { sh.buscar = e.target.value.trim().slice(0, 60); touch(q); save(q.id); render(); const d = document.querySelector('[data-shot-q="' + sh.id + '"]'); if (d) d.closest("details").open = true; } return; } if (e.target.type === "date" || e.target.type === "month" || e.target.tagName === "SELECT") onInput(e); });
 document.addEventListener("keydown", e => {
   if (e.key !== "Enter" || !e.target.id) return;
   const map = { "f-idea": "addIdea", "f-shot": "addShot", "f-newchan": "chanAdd", "f-research": "rsSearch" };
   if (map[e.target.id]) { e.preventDefault(); act(map[e.target.id], e.target); }
 });
 
+
+/* ---------- computadora: arrastrar archivos y atajos ---------- */
+(function () {
+  const dz = $("#dropz"); let depth = 0;
+  const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes("Files");
+  const canDrop = () => S.view === "project" && cur();
+  window.addEventListener("dragenter", e => { if (!hasFiles(e) || !canDrop()) return; depth++; dz.classList.add("on"); });
+  window.addEventListener("dragleave", e => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) dz.classList.remove("on"); });
+  window.addEventListener("dragover", e => { if (hasFiles(e)) e.preventDefault(); });
+  window.addEventListener("drop", async e => {
+    if (!hasFiles(e)) return; e.preventDefault(); depth = 0; dz.classList.remove("on");
+    if (!canDrop()) return;
+    const fs = [...e.dataTransfer.files].filter(f => /^(image|video)\//.test(f.type));
+    if (!fs.length) { toast("Solo se pueden soltar fotos y videos"); return; }
+    await addFiles(fs); S.tab = "media"; render(); toast(fs.length + (fs.length === 1 ? " archivo agregado" : " archivos agregados"));
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && S.sheet) { const b = document.querySelector('#sheet [data-act="closeSheet"]'); if (b) b.click(); return; }
+    if (!e.altKey || e.ctrlKey || e.metaKey) return;
+    const k = e.key.toLowerCase();
+    if (k === "n") { e.preventDefault(); act("new", document.createElement("button")); }
+    else if (k === "h") { e.preventDefault(); act("home", document.createElement("button")); }
+  });
+})();
 $("#fileMedia").addEventListener("change", async e => { const fs = [...e.target.files]; e.target.value = ""; if (fs.length) { await addFiles(fs); render(); } });
 $("#fileThumb").addEventListener("change", async e => {
   const fs = [...e.target.files]; e.target.value = ""; if (!fs.length) return;
