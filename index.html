@@ -418,7 +418,7 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 
 <script>
 "use strict";
-const APP_VERSION = "1.8.0";
+const APP_VERSION = "1.8.1";
 /* =========================================================
    VidCreator — app instalable (PWA)
    Datos en el teléfono (IndexedDB). IA y voces IA vía /api (Vercel).
@@ -1621,6 +1621,7 @@ function tabGuion(p) {
     '<label class="field"><span>Tema del video</span><input type="text" id="f-topic" data-field="topic" value="' + esc(p.topic) + '" placeholder="Ej: Cómo ahorré para mi primer departamento"></label>' +
     '<div class="field"><span>Narración</span><div class="seg"><button data-act="voice" data-v="propia" class="' + (p.voice !== "ia" ? "on" : "") + '">Mi voz</button><button data-act="voice" data-v="ia" class="' + (p.voice === "ia" ? "on" : "") + '">Voz IA</button></div></div>' +
     '<div class="actions"><button class="btn" data-act="tplOpen">' + ic("frame") + (p.format && FORMATS[p.format] ? "Plantilla: " + FORMATS[p.format].name : "Armar con plantilla guiada") + '</button><button class="btn" data-act="hooksOpen">Ganchos guardados</button></div>' +
+    '<div class="actions"><button class="btn ghost" data-act="loadFirst">' + ic("wand") + 'Cargar guión mejorado: primer video</button></div>' +
     '<div class="field"><div class="lbl-row"><span>Guión</span><span class="mono muted" id="wc">' + wcLabel(p) + "</span></div>" +
     '<textarea class="script" id="f-script" data-field="script" placeholder="Escribe o pega tu guión aquí, con tus palabras. La IA lo corrige y ordena después.">' + esc(p.script) + "</textarea></div>" +
     '<div class="actions"><button class="btn primary" data-act="fix"' + (S.busy.fix ? " disabled" : "") + ">" + ic("wand") + "Corregir y estructurar</button>" +
@@ -2297,10 +2298,20 @@ function buildPkg(p) {
     "\n\n## Audios\n\n" + ((p.takes || []).map(t => "- " + t.name + (t.dur ? " (" + fmtDur(t.dur) + ")" : "")).join("\n") || "-") + "\n";
 }
 
+const FIRST_SCRIPT = "[GANCHO]\n¿Se puede ganar dinero en YouTube empezando desde cero? Eso es lo que voy a comprobar, con este canal, a la vista de todos. Y los temas los van a elegir ustedes.\n\n[INTRO]\nHola, soy Fidel y este es mi primer video. Hoy empiezo en el mundo de las redes y quiero saber si de verdad se pueden generar ingresos en YouTube.\nPero más que eso, este canal es para mejorar nuestra vida: hábitos, mentalidad, dinero, metas... y todas esas dudas que ustedes tienen, y yo también.\n[AÑADE: una duda tuya que quieras investigar. Ejemplo: \"¿Por qué me cuesta tanto ser constante?\"]\nY quiero demostrar que sí se puede.\n\n[DESARROLLO]\nCada semana voy a tomar una duda de ustedes, la voy a investigar y la voy a probar yo mismo, con resultados reales. Si me sugieren un tema, ese es el que sigue.\n\nMi primera meta: llegar a los primeros 50 suscriptores en 5 meses. Jajaja, le puse ese plazo porque todo esto es nuevo para mí, pero lo voy a intentar.\n\n¿Cómo empecé? Primero, el nombre. Fue lo más difícil, la verdad.\n[AÑADE: cómo se te ocurrió \"Catalizador de Crecimiento\" y qué significa para ti]\nDespués, crear el canal. Eso fue fácil.\nY por último, la foto, el banner y la descripción.\n[AÑADE: la parte que más te costó o te sorprendió]\n\nY nada, el canal ya está listo.\n\n[CIERRE]\nSi quieres acompañarme en esto, suscríbete, así no te pierdes ni un video.\nY ahora cuéntame en los comentarios: ¿cuál es el primer tema que quieres que investigue?\nNos vemos en el próximo.";
+const FIRST_SHOTS = [{"seccion": "GANCHO", "toma": "Texto grande sobre fondo oscuro: «¿Ganar dinero en YouTube desde cero?»"}, {"seccion": "INTRO", "toma": "Banner o logo del canal en pantalla + 1 clip de stock corto (amanecer o ciudad)"}, {"seccion": "INTRO", "toma": "Texto en pantalla: «Hábitos · Mentalidad · Dinero · Metas»"}, {"seccion": "DESARROLLO", "toma": "Texto: «Cada semana: una duda tuya, probada por mí»"}, {"seccion": "DESARROLLO", "toma": "Pantalla: contador de suscriptores en 0 y texto «Meta: 50 en 5 meses»"}, {"seccion": "DESARROLLO", "toma": "Grabación de pantalla del celular: buscar el nombre del canal (YouTube Studio)"}, {"seccion": "DESARROLLO", "toma": "Grabación de pantalla: crear el canal, paso a paso"}, {"seccion": "DESARROLLO", "toma": "Grabación de pantalla: subir la foto, el banner y la descripción"}, {"seccion": "CIERRE", "toma": "Texto: «¿Qué tema investigo primero? Comenta» + botón de suscribirse"}];
 /* ---------- acciones ---------- */
 async function act(name, el) {
   const p = cur(); const d = el.dataset;
   switch (name) {
+    case "loadFirst": {
+      if (!p) break;
+      if ((p.script || "").trim() && !confirm("Esto reemplaza el guión de este video por el mejorado (puedes deshacerlo). ¿Seguir?")) break;
+      p.scriptPrev = p.script || ""; p.script = FIRST_SCRIPT;
+      if (!(p.topic || "").trim()) p.topic = "Primer video: ¿se puede ganar dinero en YouTube desde cero?";
+      p.shots = FIRST_SHOTS.map(x => ({ id: uid(), seccion: x.seccion, toma: x.toma, tipo: "", done: false }));
+      touch(p); save(p.id); render(); toast("Guión y lista de tomas cargados. Completa los [AÑADE]"); break;
+    }
     case "new": {
       const id = uid(); S.docs[id] = newProject(); save(id, 100);
       S.pid = id; S.view = "project"; S.tab = "guion"; render(); window.scrollTo(0, 0);
