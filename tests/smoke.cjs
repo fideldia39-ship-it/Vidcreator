@@ -327,6 +327,16 @@ const check = (label, cond) => results.push([label, !!cond]);
   check("sincronizar: baja el archivo que falta aquí", down.down === 1 && back && back.size === 3);
   check("sincronizar: mensaje claro", w.eval(`syncText({ added: 2, updated: 1, removed: 0, up: 1, down: 0, skipped: 0 })`) === "Sincronizado: 2 video(s) nuevos, 1 actualizados, 1 archivo(s) subidos");
 
+  // respaldo como texto
+  w.navigator.clipboard = { writeText: async v => { w.__bk = v; } };
+  click('[data-act="settings"]'); await wait(30);
+  click('[data-act="copyBackup"]'); await wait(30);
+  check("respaldo por texto: copia el JSON", !!w.__bk && JSON.parse(w.__bk).app === "vidcreator");
+  const bk = doc.querySelector("#f-bk"); bk.value = "esto no es un respaldo"; click('[data-act="pasteBackup"]'); await wait(30);
+  check("respaldo por texto: avisa si el texto no sirve", doc.querySelector("#toast").textContent.includes("no es un respaldo"));
+  doc.querySelector("#f-bk").value = w.__bk; click('[data-act="pasteBackup"]'); await wait(30);
+  check("respaldo por texto: restaura sin errores", /restaurados|No había videos nuevos/.test(doc.querySelector("#toast").textContent));
+
   const failed = results.filter(r => !r[1]);
   results.forEach(([l, ok]) => console.log((ok ? "OK   " : "FAIL ") + l));
   if (errors.length) console.log("ERRORES:", errors);

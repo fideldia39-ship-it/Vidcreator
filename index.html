@@ -341,6 +341,7 @@ input[type=date]{width:100%;background:var(--surface);border:1px solid var(--lin
 .kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--muted)}
 .nav-keys{display:none}
 @media (min-width:900px){.nav-keys{display:block;margin-top:auto;padding:0 10px 10px;font-size:12px;color:var(--muted);line-height:2}.nav-keys+.nav-ver{margin-top:0}}
+.guia-txt{margin-top:12px}.guia-txt summary{cursor:pointer;font-weight:600;color:var(--accent)}.guia-txt textarea{width:100%;margin:8px 0;font-family:var(--f-mono);font-size:12px}
 /* ===== 1.8: diseño ===== */
 body{background:radial-gradient(900px 420px at 50% -140px,color-mix(in srgb,var(--accent) 11%,transparent),transparent 72%),var(--bg);background-attachment:fixed}
 #app>*{animation:rise .28s ease both}
@@ -439,7 +440,7 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 
 <script>
 "use strict";
-const APP_VERSION = "1.9.1";
+const APP_VERSION = "1.9.2";
 /* =========================================================
    VidCreator — app instalable (PWA)
    Datos en el teléfono (IndexedDB). IA y voces IA vía /api (Vercel).
@@ -1647,7 +1648,11 @@ function viewSettings() {
     '<button class="btn ghost" data-act="obOpen">Ver la bienvenida otra vez</button></div>' +
     '<p class="hint" style="text-align:center">VidCreator ' + APP_VERSION + "</p>" +
     '<div class="card"><h3>Respaldo</h3><p class="hint">Tus videos se guardan solo en este teléfono. Descarga un respaldo de los textos (guiones, títulos, descripciones) de vez en cuando. Las fotos, videos y audios no van en el respaldo.</p>' +
-    '<div class="actions"><button class="btn" data-act="backup">' + ic("dl") + 'Descargar respaldo</button><button class="btn" data-act="restore">' + ic("up") + "Restaurar</button></div></div>" +
+    '<div class="actions"><button class="btn" data-act="backup">' + ic("dl") + 'Descargar respaldo</button><button class="btn" data-act="restore">' + ic("up") + "Restaurar</button></div>" +
+      '<details class="guia-txt"><summary>Pasarlo como texto (si el archivo falla)</summary><p class="hint">En el aparato que tiene los videos toca <b>Copiar respaldo</b>, pégalo en un chat contigo mismo de WhatsApp, y en el otro aparato cópialo, pégalo aquí abajo y toca <b>Restaurar desde texto</b>.</p>' +
+      '<div class="actions"><button class="btn" data-act="copyBackup">Copiar respaldo</button></div>' +
+      '<textarea id="f-bk" rows="4" placeholder="Pega aquí el respaldo copiado" spellcheck="false"></textarea>' +
+      '<div class="actions"><button class="btn primary" data-act="pasteBackup">Restaurar desde texto</button></div></details></div>' +
     driveCard() + styleCard() + "</section>";
 }
 
@@ -2393,6 +2398,20 @@ async function act(name, el) {
       saveFile("vidcreator-respaldo-" + new Date().toISOString().slice(0, 10) + ".json", new Blob([data], { type: "application/json" })); break;
     }
     case "restore": $("#fileBackup").click(); break;
+    case "copyBackup": {
+      const txt = JSON.stringify({ app: "vidcreator", version: 1, exportedAt: new Date().toISOString(), docs: S.docs });
+      const ta = $("#f-bk");
+      try { await navigator.clipboard.writeText(txt); toast(txt.length > 60000 ? "Copiado, pero es largo: si WhatsApp lo corta, usa el archivo." : "Respaldo copiado. Pégalo en WhatsApp contigo mismo."); }
+      catch (e) { if (ta) { ta.value = txt; ta.focus(); ta.select(); toast("Selecciona todo y copia el texto."); } }
+      break;
+    }
+    case "pasteBackup": {
+      const ta = $("#f-bk"); const raw = ((ta && ta.value) || "").trim();
+      if (!raw) { toast("Pega primero el texto del respaldo."); break; }
+      try { const n = applyBackup(JSON.parse(raw)); render(); toast(n ? n + " video(s) restaurados" : "No había videos nuevos en el respaldo."); }
+      catch (e) { toast("Ese texto no es un respaldo de VidCreator. Revisa que lo copiaste completo."); }
+      break;
+    }
     case "tab": Player.stop(); stopPreview(); S.tab = d.t; render(); window.scrollTo(0, 0); break;
     case "menu": S.sheet = { type: "menu" }; renderSheet(); break;
     case "closeSheet": if (S.sheet && S.sheet.type === "cues") { cqExit(); break; } if (S.sheet && S.sheet.type === "onboard") { settings().onboarded = true; save("settings"); } if (S.sheet && ["channels", "plan"].includes(S.sheet.type)) render(); Player.stop(); stopPreview(); if (S.rec && !S.rec.mr) S.rec = null; if (S.manual) { endManual(null); break; } S.sheet = null; S.ed = null; S.au = null; renderSheet(); render(); break;
