@@ -456,7 +456,7 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 
 <script>
 "use strict";
-const APP_VERSION = "2.0.0";
+const APP_VERSION = "2.0.1";
 /* =========================================================
    VidCreator — app instalable (PWA)
    Datos en el teléfono (IndexedDB). IA y voces IA vía /api (Vercel).
@@ -1740,7 +1740,7 @@ function viewSettings() {
     (chan().yt ? row("Canal conectado", esc(chan().yt.title)) + '<button class="btn ghost" data-act="ytDisconnect">Desconectar de este canal de la app</button>' : '<p class="hint">Después de pegarlo, conecta desde Inicio → Mi canal. Es un dato público de tu proyecto de Google Cloud; no es una contraseña.</p>') + "</div>" +
     '<div class="card"><h3>Apariencia</h3><div class="seg" style="width:100%">' + [["system", "Automático"], ["light", "Claro"], ["dark", "Oscuro"]].map(([k, l]) => '<button style="flex:1" data-act="theme" data-v="' + k + '" class="' + ((lsGet("vc_theme") || "system") === k ? "on" : "") + '">' + l + "</button>").join("") + "</div>" +
     '<button class="btn ghost" data-act="obOpen">Ver la bienvenida otra vez</button></div>' +
-    '<p class="hint" style="text-align:center">VidCreator ' + APP_VERSION + "</p>" +
+    '<p class="hint" style="text-align:center">VidCreator ' + APP_VERSION + '</p><div class="actions" style="justify-content:center"><button class="btn" data-act="updNow">' + ic("sync") + "Buscar actualización</button></div>" +
     '<div class="card"><h3>Respaldo</h3><p class="hint">Tus videos se guardan solo en este teléfono. Descarga un respaldo de los textos (guiones, títulos, descripciones) de vez en cuando. Las fotos, videos y audios no van en el respaldo.</p>' +
     '<div class="actions"><button class="btn" data-act="backup">' + ic("dl") + 'Descargar respaldo</button><button class="btn" data-act="restore">' + ic("up") + "Restaurar</button></div>" +
       '<details class="guia-txt"><summary>Pasarlo como texto (si el archivo falla)</summary><p class="hint">En el aparato que tiene los videos toca <b>Copiar respaldo</b>, pégalo en un chat contigo mismo de WhatsApp, y en el otro aparato cópialo, pégalo aquí abajo y toca <b>Restaurar desde texto</b>.</p>' +
@@ -2648,6 +2648,14 @@ async function act(name, el) {
       if (!raw) { toast("Pega primero el texto del respaldo."); break; }
       try { const n = applyBackup(JSON.parse(raw)); render(); toast(n ? n + " video(s) restaurados" : "No había videos nuevos en el respaldo."); }
       catch (e) { toast("Ese texto no es un respaldo de VidCreator. Revisa que lo copiaste completo."); }
+      break;
+    }
+    case "updNow": {
+      toast("Buscando actualización...");
+      const v = await latestVersion();
+      if (!v) toast("No se pudo revisar. Verifica tu internet.");
+      else if (v !== APP_VERSION) { toast("Actualizando a la versión " + v + "..."); setTimeout(forceUpdate, 600); }
+      else toast("Ya tienes la última versión (" + APP_VERSION + ").");
       break;
     }
     case "tab": Player.stop(); stopPreview(); if (d.t === "guion") S.gsub = "esc"; if (d.t === "taller") S.tsub = "armar"; S.tab = d.t; render(); window.scrollTo(0, 0); break;
@@ -4003,18 +4011,25 @@ function applyTheme(v) {
 applyTheme(lsGet("vc_theme") || "system");
 
 /* ---------- aviso de versión nueva ---------- */
+async function latestVersion() {
+  try { const r = await fetch("/version.json?t=" + Date.now(), { cache: "no-store" }); if (!r.ok) return ""; const j = await r.json(); return j.version || ""; } catch (e) { return ""; }
+}
 async function checkVersion() {
-  try {
-    const r = await fetch("/version.json?t=" + Date.now(), { cache: "no-store" }); if (!r.ok) return;
-    const j = await r.json();
-    if (j.version && j.version !== APP_VERSION) $("#upd").hidden = false;
-  } catch (e) {}
+  const v = await latestVersion();
+  if (v && v !== APP_VERSION) { const u = $("#upd"); if (u) u.hidden = false; }
+  return v;
+}
+/* borra la copia guardada de la app (no los videos) y la vuelve a bajar */
+async function forceUpdate() {
+  try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r => r.unregister())); } catch (e) {}
+  try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
+  location.replace(location.pathname + "?u=" + Date.now());
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkVersion(); });
-$("#updBtn").addEventListener("click", async () => {
-  try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r => r.update())); } catch (e) {}
-  location.reload();
-});
+window.addEventListener("online", checkVersion);
+window.addEventListener("focus", checkVersion);
+setInterval(() => { if (document.visibilityState === "visible") checkVersion(); }, 5 * 60 * 1000);
+$("#updBtn").addEventListener("click", forceUpdate);
 
 /* ---------- arranque ---------- */
 (async function boot() {
@@ -4027,6 +4042,7 @@ $("#updBtn").addEventListener("click", async () => {
   render();
   if (!settings().onboarded) { S.sheet = { type: "onboard", step: 0 }; renderSheet(); }
   loadStatus().then(() => { if (!isTyping() && !S.sheet) render(); });
+  checkVersion();
   if (document.fonts && document.fonts.load) document.fonts.load("100px Anton").then(() => drawThumb()).catch(() => {});
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(() => {});
   checkVersion();
