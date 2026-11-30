@@ -450,7 +450,7 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 
 <script>
 "use strict";
-const APP_VERSION = "1.12.0";
+const APP_VERSION = "1.12.1";
 /* =========================================================
    VidCreator — app instalable (PWA)
    Datos en el teléfono (IndexedDB). IA y voces IA vía /api (Vercel).
@@ -1933,7 +1933,8 @@ function tabMini(p) {
     '<div class="card"><h3>Una miniatura más pro con ChatGPT</h3><p class="hint">Si el fondo se ve genérico, pídele a ChatGPT una imagen mejor. Lo más seguro es pedirla <b>sin texto</b> y ponerle tu frase aquí: así las letras salen perfectas.</p>' +
     '<div class="actions"><button class="btn primary" data-act="imgPromptMini" data-txt="0">' + ic("copy") + 'Copiar instrucción (sin texto)</button><button class="btn" data-act="imgPromptMini" data-txt="1">' + ic("copy") + 'Con texto</button></div>' +
     '<div class="actions"><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">' + ic("ext") + 'Abrir ChatGPT</a><button class="btn" data-act="thumbUpload">' + ic("up") + "Subir la imagen como fondo</button></div>" +
-    '<p class="hint">Pasos: 1) copia la instrucción, 2) pégala en ChatGPT, 3) elige la variante que más te guste y descárgala, 4) súbela aquí como fondo y ajusta el texto.</p></div>' +
+    '<button class="toggle' + (t.asIs ? " on" : "") + '" data-act="thumbAsIs"><span class="sw-t"></span><span><b>La imagen ya trae el texto: usarla tal cual</b><br><span class="hint">Apaga el oscurecido y no le pone la frase encima.</span></span></button>' +
+    '<p class="hint">Pasos: 1) copia la instrucción, 2) pégala en ChatGPT, 3) elige la variante que más te guste y descárgala, 4) súbela aquí como fondo. Si ya trae el texto, activa “usarla tal cual”.</p></div>' +
     "</section>";
 }
 function getImg(id) { const im = S.imgCache[id]; return im && im.complete && im.naturalWidth ? im : null; }
@@ -1975,6 +1976,7 @@ function drawThumbOn(cv, t) {
   if (bg) {
     const r = Math.max(W / bg.naturalWidth, H / bg.naturalHeight), w = bg.naturalWidth * r, h = bg.naturalHeight * r;
     c.drawImage(bg, (W - w) / 2, (H - h) / 2, w, h);
+    if (t.asIs) { c.restore(); return; }
   } else {
     const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#0a1626"); g.addColorStop(1, "#103a3a");
     c.fillStyle = g; c.fillRect(0, 0, W, H);
@@ -2546,6 +2548,7 @@ async function act(name, el) {
       await copyText(promptImagen(p, kind, S.slide && S.slide.shotId === sh.id ? S.slide.text : slideTextOf(sh), S.slide && S.slide.shotId === sh.id ? S.slide.sub : "", true));
       toast("Instrucción copiada. Pégala en ChatGPT y revisa que las letras salgan bien."); break;
     }
+    case "thumbAsIs": { p.thumb = p.thumb || {}; p.thumb.asIs = !p.thumb.asIs; touch(p); save(p.id); render(); break; }
     case "imgPromptMini": {
       const t = p.thumb || {};
       await copyText(promptImagen(p, "miniatura", t.l1 || "", t.l2 || "", d.txt === "1"));
