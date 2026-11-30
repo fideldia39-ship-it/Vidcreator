@@ -161,7 +161,7 @@ const check = (label, cond) => results.push([label, !!cond]);
   const bannerId = w.eval("cur().shots.find(x => /banner/i.test(x.toma)).id");
   click('[data-act="imgPrompt"][data-id="' + bannerId + '"]'); await wait(30);
   check("ChatGPT: instrucción del banner con medidas y texto exacto", /2560 x 1440/.test(w.__cp) && /EXACTAMENTE/.test(w.__cp) && /Catalizador de Crecimiento/.test(w.__cp));
-  check("ChatGPT: pide evitar el look infantil y pide variantes", /clip art/.test(w.__cp) && /3 variantes/.test(w.__cp));
+  check("ChatGPT: una sola imagen, fotografía natural y sin look IA", /UNA sola imagen/.test(w.__cp) && /FOTOGRAFÍA realista/.test(w.__cp) && /monedas 3D/.test(w.__cp) && !/3 variantes/.test(w.__cp));
   click('[data-act="tab"][data-t="mini"]'); await wait(30);
   click('[data-act="imgPromptMini"][data-txt="0"]'); await wait(30);
   check("ChatGPT: miniatura sin texto", /1280 x 720/.test(w.__cp) && /No pongas ningún texto/.test(w.__cp));

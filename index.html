@@ -450,7 +450,7 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 
 <script>
 "use strict";
-const APP_VERSION = "1.12.1";
+const APP_VERSION = "1.12.2";
 /* =========================================================
    VidCreator — app instalable (PWA)
    Datos en el teléfono (IndexedDB). IA y voces IA vía /api (Vercel).
@@ -1078,16 +1078,15 @@ function promptImagen(p, kind, text, sub, conTexto) {
     miniatura: "Miniatura de video de YouTube. Proporción 16:9, tamaño 1280 x 720 px, que se entienda aunque se vea muy pequeña.",
     fondo: "Imagen de pantalla completa para usar dentro de un video de YouTube. Proporción 16:9, tamaño 1920 x 1080 px, con una sola idea clara." }[kind] || "";
   const frase = [text, sub].filter(x => x && String(x).trim()).join(" — ");
-  return "Crea una imagen para un canal de YouTube en español.\n\n" +
+  return "Crea UNA sola imagen para un canal de YouTube en español. Entrégame solo esa imagen, sin collage ni varias imágenes juntas en una (si quiero otra versión, te la pido después).\n\n" +
     "Tipo: " + T + "\n" +
     (canal ? "Canal: " + canal + "\n" : "") + "Tema del canal: " + nicho + "\n" +
     (p && (p.topic || p.name) ? "Video: " + (p.topic || p.name) + "\n" : "") +
-    (conTexto && frase ? "\nTexto que debe aparecer, escrito EXACTAMENTE así, con las tildes y los signos de pregunta o admiración: «" + frase + "». No agregues ni inventes otras letras.\n"
-      : "\nNo pongas ningún texto, letras ni números en la imagen: el texto lo agrego yo después. Deja un espacio limpio y despejado donde luego irá la frase" + (frase ? " «" + frase + "»" : "") + ".\n") +
-    "\nEstilo: moderno, limpio y profesional, como el diseño de un canal real de desarrollo personal. Alto contraste, pocos elementos, mucho espacio libre, composición clara, iluminación cuidada. Paleta de 2 o 3 colores (azul noche, verde menta y blanco)." + (conTexto ? " Tipografía gruesa, grande y muy legible." : "") + "\n" +
-    "Que NO se vea como clip art, caricatura infantil, dibujo escolar ni plantilla genérica de internet.\n" +
-    "No incluyas rostros ni personas, logos de otras marcas ni marcas de agua.\n\n" +
-    "Dame 3 variantes distintas para elegir.";
+    "\nFondo: una FOTOGRAFÍA realista y natural, como tomada con una buena cámara. Por ejemplo un paisaje (amanecer, montañas, un camino que sube, el mar, un bosque con neblina) o un escritorio real con luz natural de ventana. Luz natural, colores reales, profundidad de campo, textura y pequeñas imperfecciones reales." +
+    (conTexto && frase ? "\n\nTexto que debe aparecer, escrito EXACTAMENTE así, con las tildes y los signos de pregunta o admiración: «" + frase + "». Tipografía gruesa, grande y muy legible, con buen contraste sobre la foto (puedes oscurecer un poco la foto detrás del texto). No agregues ni inventes otras letras."
+      : "\n\nNo pongas ningún texto, letras ni números en la imagen: el texto lo agrego yo después. Deja una zona despejada y tranquila donde luego irá la frase" + (frase ? " «" + frase + "»" : "") + ".") +
+    "\n\nQue NO se vea hecha por IA: nada de monedas 3D brillantes, flechas de neón, íconos 3D, degradados plásticos, brillos exagerados, ni el típico estilo de infografía de internet. Que tampoco parezca clip art, caricatura ni dibujo escolar. Si no puedes lograr una foto realista, prefiere un diseño simple y sobrio antes que uno recargado.\n" +
+    "No incluyas rostros ni personas, logos de otras marcas ni marcas de agua.";
 }
 /* ---------- guía de tomas: de dónde sacar cada imagen o video ---------- */
 const FUENTES = {
@@ -1123,7 +1122,7 @@ function shotHelp(s) {
   }
   const done = (cur() && shotMedia(cur(), s).length) || 0;
   if (f === "texto") h += '<div class="actions"><button class="btn primary" data-act="slideOpen" data-id="' + s.id + '">' + ic("image") + (done ? "Rehacer esta imagen" : "Crear esta imagen ahora") + "</button></div>" +
-    '<p class="hint"><b>¿Quieres que se vea más pro?</b> Copia la instrucción, pégala en ChatGPT, elige la variante que te guste y súbela aquí.</p>' +
+    '<p class="hint"><b>¿Quieres que se vea más pro?</b> Copia la instrucción, pégala en ChatGPT (te da una imagen sola; si no te gusta, pídele otra), descárgala y súbela aquí.</p>' +
     '<div class="actions"><button class="btn" data-act="imgPrompt" data-id="' + s.id + '">' + ic("copy") + 'Copiar instrucción para ChatGPT</button><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">' + ic("ext") + "Abrir ChatGPT</a></div>" +
     '<div class="actions"><button class="btn" data-act="shotUpload" data-id="' + s.id + '">' + ic("up") + "Subir la imagen que me dio</button></div>";
   else h += '<div class="actions"><button class="btn primary" data-act="shotUpload" data-id="' + s.id + '">' + ic("up") + (done ? "Agregar otra" : f === "stock" ? "Subir el clip que elegí" : "Subir esta toma") + "</button></div>";
@@ -1930,11 +1929,11 @@ function tabMini(p) {
       '<p class="hint">En YouTube Studio, al editar el video, entra a la miniatura y elige “Probar y comparar”. YouTube muestra cada variante a parte del público y se queda con la que logra más tiempo de visualización.</p></div>'
       : '<button class="btn" data-act="variants">' + ic("image") + "Crear 3 variantes para probar cuál funciona</button>") +
     '<p class="hint">Funciona mejor con tu cara o una escena real, máximo 4 palabras y mucho contraste. Mírala en tamaño chico antes de subirla.</p>' +
-    '<div class="card"><h3>Una miniatura más pro con ChatGPT</h3><p class="hint">Si el fondo se ve genérico, pídele a ChatGPT una imagen mejor. Lo más seguro es pedirla <b>sin texto</b> y ponerle tu frase aquí: así las letras salen perfectas.</p>' +
+    '<div class="card"><h3>Una miniatura más pro con ChatGPT</h3><p class="hint">Si el fondo se ve genérico, pídele a ChatGPT una imagen mejor. Lo más seguro es pedirla <b>sin texto</b> y ponerle tu frase aquí: así las letras salen perfectas y la foto se ve más natural.</p>' +
     '<div class="actions"><button class="btn primary" data-act="imgPromptMini" data-txt="0">' + ic("copy") + 'Copiar instrucción (sin texto)</button><button class="btn" data-act="imgPromptMini" data-txt="1">' + ic("copy") + 'Con texto</button></div>' +
     '<div class="actions"><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">' + ic("ext") + 'Abrir ChatGPT</a><button class="btn" data-act="thumbUpload">' + ic("up") + "Subir la imagen como fondo</button></div>" +
     '<button class="toggle' + (t.asIs ? " on" : "") + '" data-act="thumbAsIs"><span class="sw-t"></span><span><b>La imagen ya trae el texto: usarla tal cual</b><br><span class="hint">Apaga el oscurecido y no le pone la frase encima.</span></span></button>' +
-    '<p class="hint">Pasos: 1) copia la instrucción, 2) pégala en ChatGPT, 3) elige la variante que más te guste y descárgala, 4) súbela aquí como fondo. Si ya trae el texto, activa “usarla tal cual”.</p></div>' +
+    '<p class="hint">Pasos: 1) copia la instrucción, 2) pégala en ChatGPT, 3) descarga la imagen (si no te gusta, pídele otra versión), 4) súbela aquí como fondo. Si ya trae el texto, activa “usarla tal cual”.</p></div>' +
     "</section>";
 }
 function getImg(id) { const im = S.imgCache[id]; return im && im.complete && im.naturalWidth ? im : null; }
