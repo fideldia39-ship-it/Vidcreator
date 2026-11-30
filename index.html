@@ -346,6 +346,12 @@ input[type=date]{width:100%;background:var(--surface);border:1px solid var(--lin
 .chipbtn .sw{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid var(--line);margin-right:6px;vertical-align:-1px}
 .okchip{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:var(--ok);margin-left:6px}.okchip svg{width:12px;height:12px}
 .card.step .btn{margin-top:6px}
+.tk-row,.tl-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.tk-row:last-child,.tl-row:last-child{border-bottom:0}
+.tk-i{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn);flex:none}.tk-i svg{width:16px;height:16px}
+.tk-row.ok .tk-i{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.tk-t,.tl-t{flex:1;min-width:0;font-size:14px;line-height:1.35}.tk-t .muted,.tl-t .muted{font-size:12.5px}
+.tl-n{width:20px;text-align:center;color:var(--muted);font-size:12px}.tl-th{width:64px;height:40px;border-radius:8px;overflow:hidden;border:1px solid var(--line);padding:0;background:var(--surface);flex:none;display:grid;place-items:center}.tl-th img{width:100%;height:100%;object-fit:cover}
+.tl-b{display:flex;gap:4px;flex:none}.tl-b .btn{padding:4px 9px;min-width:34px}
 /* ===== 1.8: diseño ===== */
 body{background:radial-gradient(900px 420px at 50% -140px,color-mix(in srgb,var(--accent) 11%,transparent),transparent 72%),var(--bg);background-attachment:fixed}
 #app>*{animation:rise .28s ease both}
@@ -444,7 +450,7 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 
 <script>
 "use strict";
-const APP_VERSION = "1.10.0";
+const APP_VERSION = "1.11.0";
 /* =========================================================
    VidCreator — app instalable (PWA)
    Datos en el teléfono (IndexedDB). IA y voces IA vía /api (Vercel).
@@ -513,7 +519,7 @@ const S = {
   channelId: lsGet("vc_channel") || "main", status: undefined, voices: null, voiceMode: "mia", ttsPart: "all", installEvt: null,
   ex: { vertical: false, subs: true, music: true }, lastExport: null
 };
-const TABS = [["guion", "Guión"], ["voz", "Voz"], ["media", "Fotos y tomas"], ["mini", "Miniatura"], ["titulos", "Títulos"], ["shorts", "Shorts"], ["orig", "Originalidad"], ["publicar", "Publicar"]];
+const TABS = [["guion", "Guión"], ["voz", "Voz"], ["media", "Fotos y tomas"], ["taller", "Taller"], ["mini", "Miniatura"], ["titulos", "Títulos"], ["shorts", "Shorts"], ["orig", "Originalidad"], ["publicar", "Publicar"]];
 const cur = () => (S.pid && S.docs[S.pid] && S.docs[S.pid].kind === "project") ? Object.assign(S.docs[S.pid], { id: S.pid }) : null;
 const settings = () => S.docs.settings || (S.docs.settings = { kind: "settings" });
 /* canales: cada uno con sus videos, tema, meta, ganchos y pilares */
@@ -1724,7 +1730,7 @@ function banner(p, a) {
 function viewProject(p) {
   const a = analyze(p);
   const tabs = TABS.map(([k, l]) => '<button class="tab' + (S.tab === k ? " on" : "") + '" data-act="tab" data-t="' + k + '">' + (k === "orig" ? '<span class="dot ' + a.level + '"></span>' : "") + l + "</button>").join("");
-  const body = ({ guion: tabGuion, voz: tabVoz, media: tabMedia, mini: tabMini, titulos: tabTitulos, shorts: tabShorts, orig: tabOrig, publicar: tabPublicar }[S.tab] || tabGuion)(p, a);
+  const body = ({ guion: tabGuion, voz: tabVoz, media: tabMedia, taller: tabTaller, mini: tabMini, titulos: tabTitulos, shorts: tabShorts, orig: tabOrig, publicar: tabPublicar }[S.tab] || tabGuion)(p, a);
   return '<header class="top"><button class="icon" data-act="home" aria-label="Volver">' + ic("back") + "</button>" +
     '<input class="pname" id="f-name" data-field="name" value="' + esc(p.name) + '" aria-label="Nombre del video">' +
     '<button class="icon" data-act="menu" aria-label="Más opciones">' + ic("more") + "</button></header>" +
@@ -1975,6 +1981,44 @@ function drawThumbOn(cv, t) {
     if (f2) drawLines(c, f2, 70, y + f2.size * 0.08, "left", accent, "rgba(0,0,0,.85)");
   }
   c.restore();
+}
+
+/* --- Taller: todo junto para armar el video --- */
+function tabTaller(p, a) {
+  const m = p.media || [], shots = p.shots || [], blobs = S.media[p.id] || {};
+  const takes = (p.takes || []).filter(t => S.takes[t.id]);
+  const pend = ((p.script || "").match(/\[AÑADE/g) || []).length;
+  const shotsOk = shots.filter(x => shotMedia(p, x).length).length;
+  const tk = takes.find(t => t.kind === "editada") || takes[0];
+  const items = [
+    { ok: !!(p.script || "").trim() && !pend, t: "Guión", d: !(p.script || "").trim() ? "Aún no lo escribes" : pend ? "Te faltan " + pend + " parte(s) por completar ([AÑADE])" : ((norm(p.script).match(/[a-zñ0-9]+/g) || []).length + " palabras, completo"), tab: "guion" },
+    { ok: a.level === "ok", t: "Originalidad", d: a.level === "none" ? "Sin guión para revisar" : a.score + "/100 · " + LVL[a.level], tab: "orig" },
+    { ok: takes.length > 0, t: "Narración (tu voz)", d: takes.length ? takes.length + " toma(s)" + (tk && tk.dur ? " · " + fmtDur(tk.dur) : "") : "Aún no grabas tu voz", tab: "voz" },
+    { ok: m.length > 0 && (!shots.length || shotsOk === shots.length), t: "Imágenes y videos", d: shots.length ? shotsOk + " de " + shots.length + " tomas listas · " + m.length + " archivos" : m.length + " archivos", tab: "media" },
+    { ok: !!p.thumbDone || !!(p.thumb && p.thumb.l1), t: "Miniatura", d: (p.thumb && p.thumb.l1) ? "«" + p.thumb.l1 + "»" : "Aún sin texto", tab: "mini" },
+    { ok: !!(p.title || "").trim(), t: "Título", d: (p.title || "").trim() || "Aún sin título", tab: "titulos" },
+    { ok: (p.description || "").trim().length > 40, t: "Descripción", d: (p.description || "").trim().length > 40 ? "Lista" : "Falta escribirla", tab: "publicar" }
+  ];
+  const ready = items.filter(x => x.ok).length;
+  const check = '<div class="card"><div class="lbl-row"><h3>Lo que ya tienes</h3><span class="mono muted">' + ready + " de " + items.length + "</span></div>" +
+    '<div class="meter"><i style="width:' + Math.round(ready / items.length * 100) + '%;background:var(--accent)"></i></div>' +
+    items.map(x => '<div class="tk-row' + (x.ok ? " ok" : "") + '"><span class="tk-i">' + ic(x.ok ? "check" : "alert") + '</span><span class="tk-t"><b>' + x.t + "</b><br><span class=\"muted\">" + esc(x.d) + '</span></span><button class="btn sm ghost" data-act="tab" data-t="' + x.tab + '">' + (x.ok ? "Ver" : "Hacer") + "</button></div>").join("") + "</div>";
+  const per = tk && tk.dur && m.length ? tk.dur / m.length : 0;
+  const tl = '<div class="card"><div class="lbl-row"><h3>Línea de tiempo</h3><span class="mono muted">' + m.length + " archivos</span></div>" +
+    (m.length ? m.map((it, i) => {
+      const b = blobs[it.id]; let th = ic(it.kind === "video" ? "video" : "image");
+      if (b && it.kind === "image") th = '<img src="' + b.url + '" alt="">'; else if (it.thumb) th = '<img src="' + it.thumb + '" alt="">';
+      const sh = shots.find(x => (x.mediaIds || []).includes(it.id));
+      return '<div class="tl-row"><span class="tl-n mono">' + (i + 1) + '</span><button class="tl-th" data-act="openMedia" data-mid="' + it.id + '" aria-label="Abrir">' + th + '</button>' +
+        '<span class="tl-t"><b>' + esc(it.name) + '</b><br><span class="muted">' + (sh ? esc(sh.seccion) + " · " : "") + ({ propio: "Propio", stock: "Stock", ia: "IA" })[it.origin] + (per ? " · ≈" + Math.round(per) + " s" : "") + "</span></span>" +
+        '<span class="tl-b"><button class="btn sm ghost" data-act="mvMedia" data-mid="' + it.id + '" data-dir="-1"' + (i === 0 ? " disabled" : "") + ' aria-label="Subir">↑</button><button class="btn sm ghost" data-act="mvMedia" data-mid="' + it.id + '" data-dir="1"' + (i === m.length - 1 ? " disabled" : "") + ' aria-label="Bajar">↓</button><button class="btn sm ghost danger" data-act="tlRm" data-mid="' + it.id + '" aria-label="Quitar">✕</button></span></div>';
+    }).join("") + (per ? '<p class="hint">Con tu narración de ' + fmtDur(tk.dur) + ", cada imagen o clip dura unos " + Math.round(per) + " segundos. Se reparten solos en este orden.</p>" : '<p class="hint">Graba tu voz y verás cuánto dura cada imagen. Se reparten solas en este orden.</p>')
+      : '<p class="hint">Todavía no hay imágenes ni videos. Súbelos desde “Fotos y tomas”.</p>') + "</div>";
+  const go = '<div class="card"><h3>Armar el video</h3>' +
+    (ready === items.length ? '<p class="hint"><b>Todo reunido.</b> Mira el borrador, revisa el ritmo y exporta.</p>' : '<p class="hint">Aún te falta ' + (items.length - ready) + " cosa(s). Puedes ver el borrador igual, pero mejor completa todo antes de exportar.</p>") +
+    (takes.length ? '<button class="btn primary big" data-act="pvOpen">' + ic("play") + "Ver borrador y exportar el video</button>" : '<button class="btn primary big" data-act="tab" data-t="voz">' + ic("mic") + "Primero graba tu voz</button>") +
+    '<p class="hint">El video se crea en tu aparato y se descarga ahí, listo para subirlo a YouTube.</p></div>';
+  return '<section class="stack">' + check + tl + go + "</section>";
 }
 
 /* --- Títulos --- */
@@ -2470,6 +2514,16 @@ async function act(name, el) {
       saveFile("vidcreator-respaldo-" + new Date().toISOString().slice(0, 10) + ".json", new Blob([data], { type: "application/json" })); break;
     }
     case "restore": $("#fileBackup").click(); break;
+    case "mvMedia": {
+      const i = (p.media || []).findIndex(x => x.id === d.mid), j = i + (+d.dir); if (i < 0 || j < 0 || j >= p.media.length) break;
+      [p.media[i], p.media[j]] = [p.media[j], p.media[i]]; touch(p); save(p.id); render(); break;
+    }
+    case "tlRm": {
+      const it = (p.media || []).find(x => x.id === d.mid); if (!it) break;
+      if (!confirm("¿Quitar «" + it.name + "» del video? Se borra de la app.")) break;
+      p.media = p.media.filter(x => x.id !== d.mid); (p.shots || []).forEach(x => { x.mediaIds = (x.mediaIds || []).filter(id => id !== d.mid); });
+      if (p.thumb && p.thumb.bgId === d.mid) p.thumb.bgId = ""; DB.del("blobs", d.mid).catch(() => {}); touch(p); save(p.id); render(); break;
+    }
     case "slideOpen": {
       const sh = (p.shots || []).find(x => x.id === d.id); if (!sh) break;
       S.slide = { shotId: sh.id, text: slideTextOf(sh), sub: "", bg: 0 }; S.sheet = { type: "slide" }; renderSheet(); break;
