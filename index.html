@@ -353,6 +353,11 @@ input[type=date]{width:100%;background:var(--surface);border:1px solid var(--lin
 .tl-n{width:20px;text-align:center;color:var(--muted);font-size:12px}.tl-th{width:64px;height:40px;border-radius:8px;overflow:hidden;border:1px solid var(--line);padding:0;background:var(--surface);flex:none;display:grid;place-items:center}.tl-th img{width:100%;height:100%;object-fit:cover}
 .tl-b{display:flex;gap:4px;flex:none}.tl-b .btn{padding:4px 9px;min-width:34px}
 .tk-b{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:none;max-width:46%}
+.tab .tn{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--surface-2);font-size:12px;font-weight:800;color:var(--muted)}
+.tab .tn svg{width:12px;height:12px}.tab.on .tn{background:color-mix(in srgb,var(--bg) 22%,transparent);color:var(--bg)}
+.tab.ok .tn{background:color-mix(in srgb,var(--ok) 22%,transparent);color:var(--ok)}.tab.on.ok .tn{background:var(--ok);color:#fff}
+.subseg{margin-bottom:14px}.segfull{width:100%}.segfull button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.stepnav{display:flex;justify-content:space-between;gap:10px;margin-top:22px;padding-top:14px;border-top:1px solid var(--line)}
 /* ===== 1.8: diseño ===== */
 body{background:radial-gradient(900px 420px at 50% -140px,color-mix(in srgb,var(--accent) 11%,transparent),transparent 72%),var(--bg);background-attachment:fixed}
 #app>*{animation:rise .28s ease both}
@@ -451,7 +456,7 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 
 <script>
 "use strict";
-const APP_VERSION = "1.13.0";
+const APP_VERSION = "2.0.0";
 /* =========================================================
    VidCreator — app instalable (PWA)
    Datos en el teléfono (IndexedDB). IA y voces IA vía /api (Vercel).
@@ -520,7 +525,11 @@ const S = {
   channelId: lsGet("vc_channel") || "main", status: undefined, voices: null, voiceMode: "mia", ttsPart: "all", installEvt: null,
   ex: { vertical: false, subs: true, music: true }, lastExport: null
 };
-const TABS = [["guion", "Guión"], ["voz", "Voz"], ["media", "Fotos y tomas"], ["taller", "Taller"], ["mini", "Miniatura"], ["titulos", "Títulos"], ["shorts", "Shorts"], ["orig", "Originalidad"], ["publicar", "Publicar"]];
+const TABS = [["guion", "Guión"], ["voz", "Voz"], ["media", "Material"], ["empaque", "Empaque"], ["taller", "Taller"]];
+/* nombres viejos de pestañas -> pestaña nueva + sección */
+const LEGACY_TABS = { mini: ["empaque", "pack", "mini"], titulos: ["empaque", "pack", "titulos"], publicar: ["empaque", "pack", "publicar"], orig: ["guion", "gsub", "orig"], shorts: ["taller", "tsub", "shorts"] };
+function normTab() { const l = LEGACY_TABS[S.tab]; if (l) { S.tab = l[0]; S[l[1]] = l[2]; } }
+const onMini = () => S.view === "project" && S.tab === "empaque" && (S.pack || "mini") === "mini";
 const cur = () => (S.pid && S.docs[S.pid] && S.docs[S.pid].kind === "project") ? Object.assign(S.docs[S.pid], { id: S.pid }) : null;
 const settings = () => S.docs.settings || (S.docs.settings = { kind: "settings" });
 /* canales: cada uno con sus videos, tema, meta, ganchos y pilares */
@@ -1125,7 +1134,9 @@ function shotHelp(s) {
   if (f === "texto") h += '<div class="actions"><button class="btn primary" data-act="slideOpen" data-id="' + s.id + '">' + ic("image") + (done ? "Rehacer esta imagen" : "Crear esta imagen ahora") + "</button></div>" +
     '<p class="hint"><b>¿Quieres que se vea más pro?</b> Copia la instrucción, pégala en ChatGPT (te da una imagen sola; si no te gusta, pídele otra), descárgala y súbela aquí.</p>' +
     '<div class="actions"><button class="btn" data-act="imgPrompt" data-id="' + s.id + '">' + ic("copy") + 'Copiar instrucción para ChatGPT</button><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">' + ic("ext") + "Abrir ChatGPT</a></div>" +
-    '<div class="actions"><button class="btn" data-act="shotUpload" data-id="' + s.id + '">' + ic("up") + "Subir la imagen que me dio</button></div>";
+    '<div class="actions"><button class="btn" data-act="shotUpload" data-id="' + s.id + '">' + ic("up") + "Subir la imagen que me dio</button>" +
+    (cur() && cur().thumb && cur().thumb.bgId && (cur().media || []).some(m => m.id === cur().thumb.bgId) && !done ? '<button class="btn" data-act="shotUseThumb" data-id="' + s.id + '">Usar la miniatura aquí</button>' : "") +
+    (!done && !s.done ? '<button class="btn ghost" data-act="shotDone" data-id="' + s.id + '">Ya la tengo</button>' : "") + "</div>";
   else h += '<div class="actions"><button class="btn primary" data-act="shotUpload" data-id="' + s.id + '">' + ic("up") + (done ? "Agregar otra" : f === "stock" ? "Subir el clip que elegí" : "Subir esta toma") + "</button></div>";
   return '<details class="shotd"' + (S.openShot === s.id ? " open" : "") + '><summary>Cómo hacerlo y dónde sacarlo</summary>' + h + "</details>";
 }
@@ -1567,7 +1578,7 @@ function render() {
   const p = S.view === "project" ? cur() : null;
   if (S.view === "project" && !p) S.view = "home";
   app.innerHTML = S.view === "settings" ? viewSettings() : S.view === "project" ? viewProject(p) : viewHome();
-  if (S.view === "project" && S.tab === "mini") drawThumb();
+  if (onMini()) drawThumb();
   if (S.view === "project" && p) ensureBlobs(p);
   if (!S.sheet || S.sheet.type !== "rec") renderSheet();
   renderNav();
@@ -1749,16 +1760,60 @@ function banner(p, a) {
   if (a.level === "ok") return '<div class="alert ok">' + ic("shield") + "<span>Suena a ti · " + a.score + "/100</span></div>";
   return "";
 }
+/* ---------- estructura: 5 pasos ---------- */
+function pieces(p, a) {
+  const m = p.media || [], shots = p.shots || [];
+  const takes = (p.takes || []).filter(t => S.takes[t.id]);
+  const pend = ((p.script || "").match(/\[AÑADE/g) || []).length;
+  const shotsOk = shots.filter(x => shotMedia(p, x).length || x.done).length;
+  const tk = takes.find(t => t.kind === "editada") || takes[0];
+  return {
+    takes, tk, pend, shotsOk, m, shots,
+    items: [
+      { step: "guion", ok: !!(p.script || "").trim() && !pend, t: "Guión", d: !(p.script || "").trim() ? "Aún no lo escribes" : pend ? "Te faltan " + pend + " parte(s) por completar ([AÑADE])" : ((norm(p.script).match(/[a-zñ0-9]+/g) || []).length + " palabras, completo"), tab: "guion" },
+      { step: "guion", ok: a.level === "ok", t: "Originalidad", d: a.level === "none" ? "Sin guión para revisar" : a.score + "/100 · " + LVL[a.level], tab: "orig" },
+      { step: "voz", ok: takes.length > 0, t: "Narración (tu voz)", d: takes.length ? takes.length + " toma(s)" + (tk && tk.dur ? " · " + fmtDur(tk.dur) : "") : "Aún no grabas tu voz", tab: "voz" },
+      { step: "media", ok: m.length > 0 && (!shots.length || shotsOk === shots.length), t: "Imágenes y videos", d: shots.length ? shotsOk + " de " + shots.length + " tomas listas · " + m.length + " archivos" : m.length + " archivos", tab: "media" },
+      { step: "empaque", ok: !!p.thumbDone || !!(p.thumb && (p.thumb.l1 || p.thumb.bgId)), t: "Miniatura", d: (p.thumb && p.thumb.l1) ? "«" + p.thumb.l1 + "»" : (p.thumb && p.thumb.bgId) ? "Con imagen" : "Aún sin hacer", tab: "mini" },
+      { step: "empaque", ok: !!(p.title || "").trim(), t: "Título", d: (p.title || "").trim() || "Aún sin título", tab: "titulos" },
+      { step: "empaque", ok: (p.description || "").trim().length > 40, t: "Descripción", d: (p.description || "").trim().length > 40 ? "Lista" : "Falta escribirla", tab: "publicar" }
+    ]
+  };
+}
+function stepDone(p, a) {
+  const it = pieces(p, a).items; const by = k => it.filter(x => x.step === k).every(x => x.ok);
+  const d = { guion: it[0].ok && a.level !== "bad", voz: by("voz"), media: by("media"), empaque: by("empaque") };
+  d.taller = d.guion && d.voz && d.media && d.empaque; return d;
+}
+const segBar = (key, cur, opts) => '<div class="seg segfull">' + opts.map(([v, l, x]) => '<button class="' + (cur === v ? "on" : "") + '" data-act="sub" data-k="' + key + '" data-v="' + v + '">' + (x || "") + l + "</button>").join("") + "</div>";
+function tabGuionW(p, a) {
+  const sub = S.gsub === "orig" ? "orig" : "esc";
+  return '<div class="subseg">' + segBar("gsub", sub, [["esc", "Escribir"], ["orig", "Originalidad", '<span class="dot ' + a.level + '"></span>']]) + "</div>" + (sub === "orig" ? tabOrig(p, a) : tabGuion(p, a));
+}
+function tabEmpaqueW(p, a) {
+  const sub = ["mini", "titulos", "publicar"].includes(S.pack) ? S.pack : "mini";
+  return '<div class="subseg">' + segBar("pack", sub, [["mini", "Miniatura"], ["titulos", "Título"], ["publicar", "Descripción"]]) + "</div>" + ({ mini: tabMini, titulos: tabTitulos, publicar: tabPublicar }[sub])(p, a);
+}
+function tabTallerW(p, a) {
+  const sub = S.tsub === "shorts" ? "shorts" : "armar";
+  return '<div class="subseg">' + segBar("tsub", sub, [["armar", "Armar el video"], ["shorts", "Shorts"]]) + "</div>" + (sub === "shorts" ? tabShorts(p, a) : tabTaller(p, a));
+}
+function stepNav() {
+  const i = TABS.findIndex(t => t[0] === S.tab); const prev = TABS[i - 1], next = TABS[i + 1];
+  return '<div class="stepnav">' + (prev ? '<button class="btn ghost" data-act="tab" data-t="' + prev[0] + '">← ' + prev[1] + "</button>" : "<span></span>") +
+    (next ? '<button class="btn primary" data-act="tab" data-t="' + next[0] + '">Siguiente: ' + next[1] + " →</button>" : "") + "</div>";
+}
 function viewProject(p) {
-  const a = analyze(p);
-  const tabs = TABS.map(([k, l]) => '<button class="tab' + (S.tab === k ? " on" : "") + '" data-act="tab" data-t="' + k + '">' + (k === "orig" ? '<span class="dot ' + a.level + '"></span>' : "") + l + "</button>").join("");
-  const body = ({ guion: tabGuion, voz: tabVoz, media: tabMedia, taller: tabTaller, mini: tabMini, titulos: tabTitulos, shorts: tabShorts, orig: tabOrig, publicar: tabPublicar }[S.tab] || tabGuion)(p, a);
+  normTab();
+  const a = analyze(p); const done = stepDone(p, a);
+  const tabs = TABS.map(([k, l], i) => '<button class="tab' + (S.tab === k ? " on" : "") + (done[k] ? " ok" : "") + '" data-act="tab" data-t="' + k + '"><span class="tn">' + (done[k] ? ic("check") : i + 1) + "</span>" + l + "</button>").join("");
+  const body = ({ guion: tabGuionW, voz: tabVoz, media: tabMedia, empaque: tabEmpaqueW, taller: tabTallerW }[S.tab] || tabGuionW)(p, a);
   return '<header class="top"><button class="icon" data-act="home" aria-label="Volver">' + ic("back") + "</button>" +
     '<input class="pname" id="f-name" data-field="name" value="' + esc(p.name) + '" aria-label="Nombre del video">' +
     '<button class="icon" data-act="menu" aria-label="Más opciones">' + ic("more") + "</button></header>" +
     '<nav class="tabs">' + tabs + "</nav>" +
-    '<div id="alertSlot">' + (S.tab === "orig" ? "" : banner(p, a)) + "</div>" +
-    "<main>" + body + "</main>";
+    '<div id="alertSlot">' + (S.tab === "guion" && S.gsub === "orig" ? "" : banner(p, a)) + "</div>" +
+    "<main>" + body + stepNav() + "</main>";
 }
 
 /* --- Guión --- */
@@ -1904,22 +1959,6 @@ function tabMedia(p) {
 /* --- Miniatura --- */
 const COLORS = ["#3EE6A0", "#FFD23F", "#FF4D4D", "#4C8DFF", "#FFFFFF"];
 const wordsOf = s => (String(s || "").trim().match(/\S+/g) || []).length;
-function imgTasksCard(p) {
-  const list = (p.shots || []).filter(x => shotFuente(x) === "texto");
-  if (!list.length) return "";
-  const t = p.thumb || {}; const hasBg = !!(t.bgId && (p.media || []).some(m => m.id === t.bgId));
-  const okOf = x => shotMedia(p, x).length > 0 || !!x.done;
-  const n = list.filter(okOf).length;
-  return '<div class="card"><div class="lbl-row"><h3>Imágenes de tu lista de tomas</h3><span class="mono muted">' + n + " de " + list.length + " listas</span></div>" +
-    '<p class="hint">Las imágenes que hiciste con ChatGPT se suben aquí mismo. Cada una queda en su toma y se quita de lo pendiente.</p>' +
-    list.map(x => {
-      const ok = okOf(x), linked = shotMedia(p, x).length > 0;
-      return '<div class="tk-row' + (ok ? " ok" : "") + '"><span class="tk-i">' + ic(ok ? "check" : "image") + '</span><span class="tk-t"><b>' + esc(x.seccion || "TOMA") + "</b> · " + esc(slideTextOf(x)) + '<br><span class="muted">' + (linked ? "Imagen en tu video" : x.done ? "Marcada como lista" : "Pendiente") + "</span></span>" +
-        '<span class="tk-b"><button class="btn sm" data-act="shotUpload" data-id="' + x.id + '">' + ic("up") + (linked ? "Cambiar" : "Subir") + "</button>" +
-        (hasBg && !linked ? '<button class="btn sm ghost" data-act="shotUseThumb" data-id="' + x.id + '">Usar la miniatura</button>' : "") +
-        (!ok ? '<button class="btn sm ghost" data-act="shotDone" data-id="' + x.id + '">Ya la tengo</button>' : "") + "</span></div>";
-    }).join("") + "</div>";
-}
 function tabMini(p) {
   const t = p.thumb || {}; const blobs = S.media[p.id] || {};
   const imgs = (p.media || []).filter(m => m.kind === "image" && blobs[m.id]);
@@ -1946,8 +1985,7 @@ function tabMini(p) {
       '<p class="hint">En YouTube Studio, al editar el video, entra a la miniatura y elige “Probar y comparar”. YouTube muestra cada variante a parte del público y se queda con la que logra más tiempo de visualización.</p></div>'
       : '<button class="btn" data-act="variants">' + ic("image") + "Crear 3 variantes para probar cuál funciona</button>") +
     '<p class="hint">Funciona mejor con tu cara o una escena real, máximo 4 palabras y mucho contraste. Mírala en tamaño chico antes de subirla.</p>' +
-    imgTasksCard(p) +
-    '<div class="card"><h3>Una miniatura más pro con ChatGPT</h3><p class="hint">Si el fondo se ve genérico, pídele a ChatGPT una imagen mejor. Lo más seguro es pedirla <b>sin texto</b> y ponerle tu frase aquí: así las letras salen perfectas y la foto se ve más natural.</p>' +
+    '<div class="card"><h3>Una miniatura más pro con ChatGPT</h3><p class="hint">Aquí va solo la miniatura. Las demás imágenes del video (gancho, banner, textos) se suben en <b>Material</b>.</p><p class="hint">Si el fondo se ve genérico, pídele a ChatGPT una imagen mejor. Lo más seguro es pedirla <b>sin texto</b> y ponerle tu frase aquí: así las letras salen perfectas y la foto se ve más natural.</p>' +
     '<div class="actions"><button class="btn primary" data-act="imgPromptMini" data-txt="0">' + ic("copy") + 'Copiar instrucción (sin texto)</button><button class="btn" data-act="imgPromptMini" data-txt="1">' + ic("copy") + 'Con texto</button></div>' +
     '<div class="actions"><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">' + ic("ext") + 'Abrir ChatGPT</a><button class="btn" data-act="thumbUpload">' + ic("up") + "Subir la imagen como fondo</button></div>" +
     '<button class="toggle' + (t.asIs ? " on" : "") + '" data-act="thumbAsIs"><span class="sw-t"></span><span><b>La imagen ya trae el texto: usarla tal cual</b><br><span class="hint">Apaga el oscurecido y no le pone la frase encima.</span></span></button>' +
@@ -1955,7 +1993,7 @@ function tabMini(p) {
     "</section>";
 }
 function getImg(id) { const im = S.imgCache[id]; return im && im.complete && im.naturalWidth ? im : null; }
-function loadImg(id, url) { const im = new Image(); im.onload = () => { if (S.view === "project" && S.tab === "mini") drawThumb(); }; im.src = url; S.imgCache[id] = im; }
+function loadImg(id, url) { const im = new Image(); im.onload = () => { if (onMini()) drawThumb(); }; im.src = url; S.imgCache[id] = im; }
 function fitText(c, text, maxW, maxSize, minSize, maxLines) {
   const words = text.split(/\s+/).filter(Boolean);
   for (let size = maxSize; size >= minSize; size -= 4) {
@@ -2030,20 +2068,7 @@ function drawThumbOn(cv, t) {
 
 /* --- Taller: todo junto para armar el video --- */
 function tabTaller(p, a) {
-  const m = p.media || [], shots = p.shots || [], blobs = S.media[p.id] || {};
-  const takes = (p.takes || []).filter(t => S.takes[t.id]);
-  const pend = ((p.script || "").match(/\[AÑADE/g) || []).length;
-  const shotsOk = shots.filter(x => shotMedia(p, x).length).length;
-  const tk = takes.find(t => t.kind === "editada") || takes[0];
-  const items = [
-    { ok: !!(p.script || "").trim() && !pend, t: "Guión", d: !(p.script || "").trim() ? "Aún no lo escribes" : pend ? "Te faltan " + pend + " parte(s) por completar ([AÑADE])" : ((norm(p.script).match(/[a-zñ0-9]+/g) || []).length + " palabras, completo"), tab: "guion" },
-    { ok: a.level === "ok", t: "Originalidad", d: a.level === "none" ? "Sin guión para revisar" : a.score + "/100 · " + LVL[a.level], tab: "orig" },
-    { ok: takes.length > 0, t: "Narración (tu voz)", d: takes.length ? takes.length + " toma(s)" + (tk && tk.dur ? " · " + fmtDur(tk.dur) : "") : "Aún no grabas tu voz", tab: "voz" },
-    { ok: m.length > 0 && (!shots.length || shotsOk === shots.length), t: "Imágenes y videos", d: shots.length ? shotsOk + " de " + shots.length + " tomas listas · " + m.length + " archivos" : m.length + " archivos", tab: "media" },
-    { ok: !!p.thumbDone || !!(p.thumb && p.thumb.l1), t: "Miniatura", d: (p.thumb && p.thumb.l1) ? "«" + p.thumb.l1 + "»" : "Aún sin texto", tab: "mini" },
-    { ok: !!(p.title || "").trim(), t: "Título", d: (p.title || "").trim() || "Aún sin título", tab: "titulos" },
-    { ok: (p.description || "").trim().length > 40, t: "Descripción", d: (p.description || "").trim().length > 40 ? "Lista" : "Falta escribirla", tab: "publicar" }
-  ];
+  const P = pieces(p, a); const { m, shots, takes, tk, items } = P; const blobs = S.media[p.id] || {};
   const ready = items.filter(x => x.ok).length;
   const check = '<div class="card"><div class="lbl-row"><h3>Lo que ya tienes</h3><span class="mono muted">' + ready + " de " + items.length + "</span></div>" +
     '<div class="meter"><i style="width:' + Math.round(ready / items.length * 100) + '%;background:var(--accent)"></i></div>' +
@@ -2625,7 +2650,8 @@ async function act(name, el) {
       catch (e) { toast("Ese texto no es un respaldo de VidCreator. Revisa que lo copiaste completo."); }
       break;
     }
-    case "tab": Player.stop(); stopPreview(); S.tab = d.t; render(); window.scrollTo(0, 0); break;
+    case "tab": Player.stop(); stopPreview(); if (d.t === "guion") S.gsub = "esc"; if (d.t === "taller") S.tsub = "armar"; S.tab = d.t; render(); window.scrollTo(0, 0); break;
+    case "sub": Player.stop(); stopPreview(); S[d.k] = d.v; render(); break;
     case "menu": S.sheet = { type: "menu" }; renderSheet(); break;
     case "closeSheet": if (S.sheet && S.sheet.type === "cues") { cqExit(); break; } if (S.sheet && S.sheet.type === "onboard") { settings().onboarded = true; save("settings"); } if (S.sheet && ["channels", "plan"].includes(S.sheet.type)) render(); Player.stop(); stopPreview(); if (S.rec && !S.rec.mr) S.rec = null; if (S.manual) { endManual(null); break; } S.sheet = null; S.ed = null; S.au = null; renderSheet(); render(); break;
     /* tablero, calendario y canal */
@@ -3158,7 +3184,7 @@ const onInput = e => {
     bannerT = setTimeout(() => {
       const slot = $("#alertSlot"); const pp = cur(); if (!slot || !pp) return;
       const a = analyze(pp); slot.innerHTML = banner(pp, a);
-      document.querySelectorAll('.tab[data-t="orig"] .dot').forEach(dd => { dd.className = "dot " + a.level; });
+      document.querySelectorAll('.seg [data-v="orig"] .dot').forEach(dd => { dd.className = "dot " + a.level; });
     }, 500);
   }
   if (f === "ytId") { render(); return; }
