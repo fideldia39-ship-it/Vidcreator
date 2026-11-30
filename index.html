@@ -342,6 +342,10 @@ input[type=date]{width:100%;background:var(--surface);border:1px solid var(--lin
 .nav-keys{display:none}
 @media (min-width:900px){.nav-keys{display:block;margin-top:auto;padding:0 10px 10px;font-size:12px;color:var(--muted);line-height:2}.nav-keys+.nav-ver{margin-top:0}}
 .guia-txt{margin-top:12px}.guia-txt summary{cursor:pointer;font-weight:600;color:var(--accent)}.guia-txt textarea{width:100%;margin:8px 0;font-family:var(--f-mono);font-size:12px}
+.slidecv{width:100%;height:auto;aspect-ratio:16/9;border-radius:14px;border:1px solid var(--line);display:block}
+.chipbtn .sw{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid var(--line);margin-right:6px;vertical-align:-1px}
+.okchip{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:var(--ok);margin-left:6px}.okchip svg{width:12px;height:12px}
+.card.step .btn{margin-top:6px}
 /* ===== 1.8: diseño ===== */
 body{background:radial-gradient(900px 420px at 50% -140px,color-mix(in srgb,var(--accent) 11%,transparent),transparent 72%),var(--bg);background-attachment:fixed}
 #app>*{animation:rise .28s ease both}
@@ -440,7 +444,7 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 
 <script>
 "use strict";
-const APP_VERSION = "1.9.2";
+const APP_VERSION = "1.10.0";
 /* =========================================================
    VidCreator — app instalable (PWA)
    Datos en el teléfono (IndexedDB). IA y voces IA vía /api (Vercel).
@@ -1012,6 +1016,54 @@ function promptIdeasCanal(niche, existing) {
     (existing ? "Ya tiene estas ideas, no las repitas: " + existing + "\n" : "") +
     'Formato: JSON array [{"titulo": "título provisional", "angulo": "qué lo hace distinto, máximo 15 palabras", "formato": "historia|tutorial|lista|error|comparacion"}]';
 }
+/* ---------- imágenes de texto para las tomas (fondo liso) ---------- */
+const SLIDE_BG = [
+  { n: "Noche", bg: "#0b1220", ink: "#ffffff", sub: "#3EE6A0" },
+  { n: "Negro", bg: "#000000", ink: "#ffffff", sub: "#FFD23F" },
+  { n: "Verde", bg: "#3EE6A0", ink: "#0a0f18", sub: "#0a0f18" },
+  { n: "Azul", bg: "#1f4fd8", ink: "#ffffff", sub: "#FFD23F" },
+  { n: "Amarillo", bg: "#FFD23F", ink: "#0a0f18", sub: "#0a0f18" },
+  { n: "Blanco", bg: "#ffffff", ink: "#0a0f18", sub: "#1f4fd8" }
+];
+function slideTextOf(sh) {
+  const t = String((sh && sh.toma) || "");
+  const m = t.match(/«([^»]+)»/) || t.match(/"([^"]+)"/);
+  if (m) return m[1].trim();
+  const i = t.lastIndexOf(":");
+  return (i >= 0 ? t.slice(i + 1) : t).trim().slice(0, 70);
+}
+function fitSlide(c, text, maxW, maxSize, minSize, maxH, maxLines) {
+  let f = null;
+  for (let size = maxSize; size >= minSize; size -= 4) {
+    f = fitText(c, text, maxW, size, size, maxLines);
+    if (f.size === size && f.lines.length <= maxLines && f.lines.length * size * 1.02 <= maxH && f.lines.every(l => c.measureText(l).width <= maxW)) return f;
+  }
+  return fitText(c, text.length > 60 ? text.slice(0, 57) + "..." : text, maxW, minSize, minSize, maxLines);
+}
+function drawSlide(cv, sl) {
+  const c = cv.getContext("2d"), W = 1280, H = 720, th = SLIDE_BG[sl.bg] || SLIDE_BG[0];
+  c.save(); c.fillStyle = th.bg; c.fillRect(0, 0, W, H);
+  const f1 = fitSlide(c, String(sl.text || "").trim() || "TU TEXTO", W - 200, 190, 56, sl.sub ? 340 : 460, 4);
+  const f2 = sl.sub ? fitSlide(c, String(sl.sub).trim(), W - 260, 84, 36, 130, 2) : null;
+  const h1 = f1.lines.length * f1.size * 1.02, h2 = f2 ? f2.lines.length * f2.size * 1.02 + 28 : 0;
+  let y = (H - h1 - h2) / 2;
+  y += drawLines(c, f1, W / 2, y, "center", th.ink, null);
+  if (f2) drawLines(c, f2, W / 2, y + 28, "center", th.sub, null);
+  c.restore();
+}
+function slideCanvas(sl) { const cv = document.createElement("canvas"); cv.width = 1280; cv.height = 720; drawSlide(cv, sl); return cv; }
+/* deja cada archivo del video en el orden de la lista de tomas */
+function linkShotMedia(p, sh, ids) {
+  sh.mediaIds = (sh.mediaIds || []).concat(ids); sh.done = true;
+  const shots = p.shots || [], i = shots.indexOf(sh); if (i < 0) return;
+  const idx = id => p.media.findIndex(m => m.id === id);
+  const moved = ids.map(id => { const k = idx(id); return k >= 0 ? p.media.splice(k, 1)[0] : null; }).filter(Boolean);
+  let pos = -1;
+  for (let k = 0; k < i; k++) for (const mid of (shots[k].mediaIds || [])) pos = Math.max(pos, idx(mid));
+  if (pos < 0) { let mn = Infinity; for (let k = i + 1; k < shots.length; k++) for (const mid of (shots[k].mediaIds || [])) { const j = idx(mid); if (j >= 0) mn = Math.min(mn, j); } pos = mn === Infinity ? p.media.length - 1 : mn - 1; }
+  p.media.splice(pos + 1, 0, ...moved);
+}
+const shotMedia = (p, sh) => (sh.mediaIds || []).filter(id => (p.media || []).some(m => m.id === id));
 /* ---------- guía de tomas: de dónde sacar cada imagen o video ---------- */
 const FUENTES = {
   pantalla: { n: "Grabar pantalla", how: "En el celular: desliza el panel rápido y toca «Grabar pantalla». En la compu: Windows + Alt + R (Xbox Game Bar) o OBS Studio. Tapa claves y datos privados antes de grabar. Es material propio." },
@@ -1044,7 +1096,10 @@ function shotHelp(s) {
   if (f === "stock") {
     h += '<div class="srch"><input type="text" class="f-buscar" data-shot-q="' + s.id + '" value="' + esc(q) + '" placeholder="Qué buscar, en inglés. Ej: sunrise city"><span class="links">' + (q ? stockLinks(q) : '<em class="muted">Escribe qué buscar y aparecen los enlaces</em>') + "</span></div>";
   }
-  return '<details class="shotd"><summary>Cómo y dónde sacarlo</summary>' + h + "</details>";
+  const done = (cur() && shotMedia(cur(), s).length) || 0;
+  if (f === "texto") h += '<div class="actions"><button class="btn primary" data-act="slideOpen" data-id="' + s.id + '">' + ic("image") + (done ? "Rehacer esta imagen" : "Crear esta imagen ahora") + "</button></div>";
+  else h += '<div class="actions"><button class="btn primary" data-act="shotUpload" data-id="' + s.id + '">' + ic("up") + (done ? "Agregar otra" : f === "stock" ? "Subir el clip que elegí" : "Subir esta toma") + "</button></div>";
+  return '<details class="shotd"' + (S.openShot === s.id ? " open" : "") + '><summary>Cómo hacerlo y dónde sacarlo</summary>' + h + "</details>";
 }
 const GUIA_FUENTES = '<details class="card guia"><summary><b>¿De dónde saco imágenes y videos?</b></summary>' +
   "<ul>" +
@@ -1797,11 +1852,17 @@ function tabMedia(p) {
   }).join("");
   const shots = p.shots || []; const shotsDone = shots.filter(s => s.done).length;
   const shotCard = '<div class="card"><div class="lbl-row"><h3>Lista de tomas</h3><span class="mono muted">' + shotsDone + " / " + shots.length + "</span></div>" +
-    (shots.length ? "<div>" + shots.map(s => '<div class="shotw"><label class="shot' + (s.done ? " done" : "") + '"><input type="checkbox" data-shot="' + s.id + '"' + (s.done ? " checked" : "") + '><span><span class="sec">' + esc(s.seccion || "TOMA") + '</span><span class="src src-' + shotFuente(s) + '">' + FUENTES[shotFuente(s)].n + "</span> " + esc(s.toma) + '</span><button class="x" data-act="rmShot" data-id="' + s.id + '" aria-label="Quitar toma">' + ic("x") + "</button></label>" + shotHelp(s) + "</div>").join("") + "</div>"
+    (shots.length ? "<div>" + shots.map(s => '<div class="shotw"><label class="shot' + (s.done ? " done" : "") + '"><input type="checkbox" data-shot="' + s.id + '"' + (s.done ? " checked" : "") + '><span><span class="sec">' + esc(s.seccion || "TOMA") + '</span><span class="src src-' + shotFuente(s) + '">' + FUENTES[shotFuente(s)].n + "</span> " + esc(s.toma) + (shotMedia(p, s).length ? ' <span class="okchip">' + ic("check") + "En tu video</span>" : "") + '</span><button class="x" data-act="rmShot" data-id="' + s.id + '" aria-label="Quitar toma">' + ic("x") + "</button></label>" + shotHelp(s) + "</div>").join("") + "</div>"
       : '<p class="hint">Qué grabar para cada parte del guión: tu pantalla, tus manos, tu escritorio, el lugar del que hablas.</p>') +
     '<div class="row"><input type="text" id="f-shot" placeholder="Agregar una toma" enterkeyhint="done"><button class="btn" data-act="addShot">Agregar</button></div>' +
     '<button class="btn" data-act="genShots"' + (S.busy.shots ? " disabled" : "") + ">" + ic("wand") + (shots.length ? "Rehacer la lista desde mi guión" : "Crear la lista desde mi guión") + "</button>" + busyUI("shots") + aiNote() + "</div>";
-  return '<section class="stack">' + shotCard + GUIA_FUENTES +
+  const withMedia = shots.filter(x => shotMedia(p, x).length).length;
+  const nextShot = shots.find(x => !shotMedia(p, x).length && !x.done);
+  const stepCard = shots.length ? '<div class="card step"><div class="lbl-row"><h3>Paso a paso</h3><span class="mono muted">' + withMedia + " de " + shots.length + " tomas listas</span></div>" +
+    '<div class="meter"><i style="width:' + Math.round(withMedia / shots.length * 100) + '%;background:var(--accent)"></i></div>' +
+    (nextShot ? '<p class="hint"><b>Sigue:</b> ' + esc(nextShot.toma) + '</p><button class="btn" data-act="shotGo" data-id="' + nextShot.id + '">' + ic("play") + "Ir a esta toma</button>"
+      : '<p class="hint">Ya reuniste todo. Ahora graba tu voz y arma el video.</p><button class="btn primary" data-act="tab" data-t="voz">' + ic("play") + "Ir a Voz y armar el video</button>") + "</div>" : "";
+  return '<section class="stack">' + stepCard + shotCard + GUIA_FUENTES +
     '<div class="card msum"><div class="lbl-row"><span>Origen del material</span><span class="mono muted">' + m.length + " archivos</span></div>" +
     '<div class="bar"><i class="o-propio" style="width:' + pct("propio") + '%;background:var(--oc)"></i><i class="o-stock" style="width:' + pct("stock") + '%;background:var(--oc)"></i><i class="o-ia" style="width:' + pct("ia") + '%;background:var(--oc)"></i></div>' +
     '<div class="legend-row"><span class="o-propio"><i></i>Propio ' + c("propio") + '</span><span class="o-stock"><i></i>Stock ' + c("stock") + '</span><span class="o-ia"><i></i>IA ' + c("ia") + "</span></div></div>" +
@@ -2227,6 +2288,16 @@ function renderSheet() {
       '<div class="actions"><button class="btn primary" data-act="pvPlay">' + ic(playing ? "pause" : "play") + (playing ? "Pausa" : "Reproducir") + '</button><button class="btn" data-act="pvSrt">' + ic("dl") + 'Subtítulos .srt</button></div><button class="btn" data-act="cqOpen">' + ic("wave") + "Revisar y corregir subtítulos</button>" +
       '<p class="hint">' + (pv.imgs.length ? pv.imgs.length + " fotos repartidas a lo largo de la narración. " : "Sube fotos o videos en “Fotos y tomas” para verlos aquí. ") + "Revisa el ritmo y los subtítulos antes de exportar.</p>" +
       exportCard(p);
+  } else if (s.type === "slide") {
+    const sl = S.slide; if (!sl) { S.sheet = null; el.hidden = true; return; }
+    inner = '<div class="panel-h"><h3>Imagen de texto</h3>' + close + "</div>" +
+      '<canvas id="slideCv" class="slidecv" width="1280" height="720"></canvas>' +
+      '<label class="field"><span>Frase (3 a 6 palabras)</span><input type="text" id="f-slide" value="' + esc(sl.text) + '" maxlength="80"></label>' +
+      '<label class="field"><span>Segunda línea (opcional)</span><input type="text" id="f-slide2" value="' + esc(sl.sub || "") + '" maxlength="60"></label>' +
+      '<div class="chips scrollx">' + SLIDE_BG.map((t, i) => '<button class="chipbtn' + (sl.bg === i ? " on" : "") + '" data-act="slideBg" data-i="' + i + '"><i class="sw" style="background:' + t.bg + '"></i>' + t.n + "</button>").join("") + "</div>" +
+      '<div class="actions"><button class="btn primary" data-act="slideAdd">' + ic("check") + 'Agregar a mi video</button><button class="btn" data-act="slideThumb">' + ic("image") + 'Enviar a Miniatura</button></div>' +
+      '<div class="actions"><button class="btn ghost" data-act="slideDl">' + ic("dl") + 'Descargar imagen</button></div>' +
+      '<p class="hint">Se guarda como material tuyo. Agregarla a tu video la deja en el orden de la lista de tomas. En Miniatura puedes cambiarle el fondo y el diseño.</p>';
   } else if (s.type === "menu") {
     inner = '<div class="panel-h"><h3>' + esc(p.name) + "</h3>" + close + '</div><div class="menu-list"><button class="btn" data-act="dup">' + ic("copy") + 'Duplicar video</button><button class="btn danger" data-act="askDel">' + ic("x") + "Eliminar video</button></div>";
   } else if (s.type === "confirmDel") {
@@ -2295,6 +2366,7 @@ function renderSheet() {
   }
   el.dataset.type = s.type;
   if (s.type === "audio") requestAnimationFrame(drawWave);
+  if (s.type === "slide" && S.slide) { const cv = $("#slideCv"); if (cv) { drawSlide(cv, S.slide); if (document.fonts && document.fonts.load) document.fonts.load("64px Anton").then(() => { const c2 = $("#slideCv"); if (c2 && S.slide) drawSlide(c2, S.slide); }).catch(() => {}); } }
 }
 const edFilter = ed => "brightness(" + ed.b + "%) contrast(" + ed.c + "%) saturate(" + ed.s + "%)";
 function edRender(meta) {
@@ -2398,6 +2470,31 @@ async function act(name, el) {
       saveFile("vidcreator-respaldo-" + new Date().toISOString().slice(0, 10) + ".json", new Blob([data], { type: "application/json" })); break;
     }
     case "restore": $("#fileBackup").click(); break;
+    case "slideOpen": {
+      const sh = (p.shots || []).find(x => x.id === d.id); if (!sh) break;
+      S.slide = { shotId: sh.id, text: slideTextOf(sh), sub: "", bg: 0 }; S.sheet = { type: "slide" }; renderSheet(); break;
+    }
+    case "slideBg": if (S.slide) { S.slide.bg = +d.i; renderSheet(); } break;
+    case "slideAdd": {
+      const sl = S.slide; if (!sl) break; const sh = (p.shots || []).find(x => x.id === sl.shotId); if (!sh) break;
+      const blob = await toBlob(slideCanvas(sl), "image/png"); if (!blob) { toast("No se pudo crear la imagen."); break; }
+      const f = new File([blob], "texto-" + slug(sl.text).slice(0, 30) + ".png", { type: "image/png" });
+      const ids = await addFiles([f], { origin: "propio" });
+      if (ids.length) { linkShotMedia(p, sh, ids); touch(p); save(p.id); }
+      S.sheet = null; S.slide = null; S.openShot = null; S.tab = "media"; renderSheet(); render(); toast(ids.length ? "Imagen agregada a tu video" : "No se pudo guardar la imagen"); break;
+    }
+    case "slideThumb": {
+      const sl = S.slide; if (!sl) break;
+      const th = SLIDE_BG[sl.bg] || SLIDE_BG[0];
+      p.thumb = Object.assign(p.thumb || {}, { l1: String(sl.text || "").slice(0, 60), l2: String(sl.sub || "").slice(0, 40), layout: "centro", color: COLORS.includes(th.sub) ? th.sub : COLORS[0], bgId: "" });
+      touch(p); save(p.id); S.sheet = null; S.slide = null; S.tab = "mini"; renderSheet(); render(); window.scrollTo(0, 0); toast("Miniatura armada con esa frase. Cámbiale el diseño aquí."); break;
+    }
+    case "slideDl": {
+      const sl = S.slide; if (!sl) break;
+      const blob = await toBlob(slideCanvas(sl), "image/png"); if (blob) saveFile("texto-" + slug(sl.text).slice(0, 30) + ".png", blob); break;
+    }
+    case "shotUpload": S.shotUp = d.id; S.openShot = d.id; $("#fileMedia").click(); break;
+    case "shotGo": { S.openShot = d.id; render(); const e = document.querySelector('[data-shot="' + d.id + '"]'); if (e) e.scrollIntoView({ block: "center" }); break; }
     case "copyBackup": {
       const txt = JSON.stringify({ app: "vidcreator", version: 1, exportedAt: new Date().toISOString(), docs: S.docs });
       const ta = $("#f-bk");
@@ -2808,7 +2905,7 @@ async function act(name, el) {
     case "clone": cloneVoice(p); break;
 
     /* fotos y videos */
-    case "upload": $("#fileMedia").click(); break;
+    case "upload": S.shotUp = null; $("#fileMedia").click(); break;
     case "thumbUpload": $("#fileThumb").click(); break;
     case "openMedia": S.ed = null; S.sheet = { type: "media", mid: d.mid }; renderSheet(); break;
     case "origin": { const m = (p.media || []).find(x => x.id === d.mid); if (!m) break; m.origin = { propio: "stock", stock: "ia", ia: "propio" }[m.origin] || "propio"; touch(p); save(p.id); render(); break; }
@@ -2964,6 +3061,11 @@ document.addEventListener("keydown", e => {
 });
 
 
+document.addEventListener("input", e => {
+  const id = e.target && e.target.id; if (id !== "f-slide" && id !== "f-slide2") return;
+  if (!S.slide) return; if (id === "f-slide") S.slide.text = e.target.value; else S.slide.sub = e.target.value;
+  const cv = $("#slideCv"); if (cv) drawSlide(cv, S.slide);
+});
 /* ---------- computadora: arrastrar archivos y atajos ---------- */
 (function () {
   const dz = $("#dropz"); let depth = 0;
@@ -2987,7 +3089,16 @@ document.addEventListener("keydown", e => {
     else if (k === "h") { e.preventDefault(); act("home", document.createElement("button")); }
   });
 })();
-$("#fileMedia").addEventListener("change", async e => { const fs = [...e.target.files]; e.target.value = ""; if (fs.length) { await addFiles(fs); render(); } });
+$("#fileMedia").addEventListener("change", async e => {
+  const fs = [...e.target.files]; e.target.value = ""; const sid = S.shotUp; S.shotUp = null;
+  if (!fs.length) return;
+  const p = cur(); const sh = sid && p && (p.shots || []).find(x => x.id === sid);
+  if (sh) {
+    const ids = await addFiles(fs, { origin: shotFuente(sh) === "stock" ? "stock" : "propio" });
+    if (ids.length) { linkShotMedia(p, sh, ids); touch(p); save(p.id); toast(ids.length === 1 ? "Toma agregada a tu video" : ids.length + " tomas agregadas a tu video"); }
+  } else await addFiles(fs);
+  render();
+});
 $("#fileThumb").addEventListener("change", async e => {
   const fs = [...e.target.files]; e.target.value = ""; if (!fs.length) return;
   const p = cur(); const [nid] = await addFiles(fs.slice(0, 1)); if (p && nid) { p.thumb.bgId = nid; save(p.id); } render();
