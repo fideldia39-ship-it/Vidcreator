@@ -450,7 +450,7 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 
 <script>
 "use strict";
-const APP_VERSION = "1.11.0";
+const APP_VERSION = "1.12.0";
 /* =========================================================
    VidCreator — app instalable (PWA)
    Datos en el teléfono (IndexedDB). IA y voces IA vía /api (Vercel).
@@ -1070,6 +1070,25 @@ function linkShotMedia(p, sh, ids) {
   p.media.splice(pos + 1, 0, ...moved);
 }
 const shotMedia = (p, sh) => (sh.mediaIds || []).filter(id => (p.media || []).some(m => m.id === id));
+/* ---------- instrucciones para pedirle una imagen mejor a ChatGPT ---------- */
+function promptImagen(p, kind, text, sub, conTexto) {
+  const c = chan(); const canal = c && c.name && c.name !== "Mi canal" ? c.name : "";
+  const nicho = (c && c.niche) || "mejoramiento personal, hábitos y dinero";
+  const T = { banner: "Banner de canal de YouTube. Proporción 16:9, tamaño 2560 x 1440 px. Lo importante (nombre o frase) debe quedar en el centro, dentro de un área segura de 1546 x 423 px, porque en el celular se recorta el resto.",
+    miniatura: "Miniatura de video de YouTube. Proporción 16:9, tamaño 1280 x 720 px, que se entienda aunque se vea muy pequeña.",
+    fondo: "Imagen de pantalla completa para usar dentro de un video de YouTube. Proporción 16:9, tamaño 1920 x 1080 px, con una sola idea clara." }[kind] || "";
+  const frase = [text, sub].filter(x => x && String(x).trim()).join(" — ");
+  return "Crea una imagen para un canal de YouTube en español.\n\n" +
+    "Tipo: " + T + "\n" +
+    (canal ? "Canal: " + canal + "\n" : "") + "Tema del canal: " + nicho + "\n" +
+    (p && (p.topic || p.name) ? "Video: " + (p.topic || p.name) + "\n" : "") +
+    (conTexto && frase ? "\nTexto que debe aparecer, escrito EXACTAMENTE así, con las tildes y los signos de pregunta o admiración: «" + frase + "». No agregues ni inventes otras letras.\n"
+      : "\nNo pongas ningún texto, letras ni números en la imagen: el texto lo agrego yo después. Deja un espacio limpio y despejado donde luego irá la frase" + (frase ? " «" + frase + "»" : "") + ".\n") +
+    "\nEstilo: moderno, limpio y profesional, como el diseño de un canal real de desarrollo personal. Alto contraste, pocos elementos, mucho espacio libre, composición clara, iluminación cuidada. Paleta de 2 o 3 colores (azul noche, verde menta y blanco)." + (conTexto ? " Tipografía gruesa, grande y muy legible." : "") + "\n" +
+    "Que NO se vea como clip art, caricatura infantil, dibujo escolar ni plantilla genérica de internet.\n" +
+    "No incluyas rostros ni personas, logos de otras marcas ni marcas de agua.\n\n" +
+    "Dame 3 variantes distintas para elegir.";
+}
 /* ---------- guía de tomas: de dónde sacar cada imagen o video ---------- */
 const FUENTES = {
   pantalla: { n: "Grabar pantalla", how: "En el celular: desliza el panel rápido y toca «Grabar pantalla». En la compu: Windows + Alt + R (Xbox Game Bar) o OBS Studio. Tapa claves y datos privados antes de grabar. Es material propio." },
@@ -1103,7 +1122,10 @@ function shotHelp(s) {
     h += '<div class="srch"><input type="text" class="f-buscar" data-shot-q="' + s.id + '" value="' + esc(q) + '" placeholder="Qué buscar, en inglés. Ej: sunrise city"><span class="links">' + (q ? stockLinks(q) : '<em class="muted">Escribe qué buscar y aparecen los enlaces</em>') + "</span></div>";
   }
   const done = (cur() && shotMedia(cur(), s).length) || 0;
-  if (f === "texto") h += '<div class="actions"><button class="btn primary" data-act="slideOpen" data-id="' + s.id + '">' + ic("image") + (done ? "Rehacer esta imagen" : "Crear esta imagen ahora") + "</button></div>";
+  if (f === "texto") h += '<div class="actions"><button class="btn primary" data-act="slideOpen" data-id="' + s.id + '">' + ic("image") + (done ? "Rehacer esta imagen" : "Crear esta imagen ahora") + "</button></div>" +
+    '<p class="hint"><b>¿Quieres que se vea más pro?</b> Copia la instrucción, pégala en ChatGPT, elige la variante que te guste y súbela aquí.</p>' +
+    '<div class="actions"><button class="btn" data-act="imgPrompt" data-id="' + s.id + '">' + ic("copy") + 'Copiar instrucción para ChatGPT</button><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">' + ic("ext") + "Abrir ChatGPT</a></div>" +
+    '<div class="actions"><button class="btn" data-act="shotUpload" data-id="' + s.id + '">' + ic("up") + "Subir la imagen que me dio</button></div>";
   else h += '<div class="actions"><button class="btn primary" data-act="shotUpload" data-id="' + s.id + '">' + ic("up") + (done ? "Agregar otra" : f === "stock" ? "Subir el clip que elegí" : "Subir esta toma") + "</button></div>";
   return '<details class="shotd"' + (S.openShot === s.id ? " open" : "") + '><summary>Cómo hacerlo y dónde sacarlo</summary>' + h + "</details>";
 }
@@ -1908,6 +1930,10 @@ function tabMini(p) {
       '<p class="hint">En YouTube Studio, al editar el video, entra a la miniatura y elige “Probar y comparar”. YouTube muestra cada variante a parte del público y se queda con la que logra más tiempo de visualización.</p></div>'
       : '<button class="btn" data-act="variants">' + ic("image") + "Crear 3 variantes para probar cuál funciona</button>") +
     '<p class="hint">Funciona mejor con tu cara o una escena real, máximo 4 palabras y mucho contraste. Mírala en tamaño chico antes de subirla.</p>' +
+    '<div class="card"><h3>Una miniatura más pro con ChatGPT</h3><p class="hint">Si el fondo se ve genérico, pídele a ChatGPT una imagen mejor. Lo más seguro es pedirla <b>sin texto</b> y ponerle tu frase aquí: así las letras salen perfectas.</p>' +
+    '<div class="actions"><button class="btn primary" data-act="imgPromptMini" data-txt="0">' + ic("copy") + 'Copiar instrucción (sin texto)</button><button class="btn" data-act="imgPromptMini" data-txt="1">' + ic("copy") + 'Con texto</button></div>' +
+    '<div class="actions"><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">' + ic("ext") + 'Abrir ChatGPT</a><button class="btn" data-act="thumbUpload">' + ic("up") + "Subir la imagen como fondo</button></div>" +
+    '<p class="hint">Pasos: 1) copia la instrucción, 2) pégala en ChatGPT, 3) elige la variante que más te guste y descárgala, 4) súbela aquí como fondo y ajusta el texto.</p></div>' +
     "</section>";
 }
 function getImg(id) { const im = S.imgCache[id]; return im && im.complete && im.naturalWidth ? im : null; }
@@ -2340,7 +2366,7 @@ function renderSheet() {
       '<label class="field"><span>Segunda línea (opcional)</span><input type="text" id="f-slide2" value="' + esc(sl.sub || "") + '" maxlength="60"></label>' +
       '<div class="chips scrollx">' + SLIDE_BG.map((t, i) => '<button class="chipbtn' + (sl.bg === i ? " on" : "") + '" data-act="slideBg" data-i="' + i + '"><i class="sw" style="background:' + t.bg + '"></i>' + t.n + "</button>").join("") + "</div>" +
       '<div class="actions"><button class="btn primary" data-act="slideAdd">' + ic("check") + 'Agregar a mi video</button><button class="btn" data-act="slideThumb">' + ic("image") + 'Enviar a Miniatura</button></div>' +
-      '<div class="actions"><button class="btn ghost" data-act="slideDl">' + ic("dl") + 'Descargar imagen</button></div>' +
+      '<div class="actions"><button class="btn ghost" data-act="slideDl">' + ic("dl") + 'Descargar imagen</button><button class="btn ghost" data-act="imgPrompt" data-id="' + sl.shotId + '">' + ic("copy") + "Pedir una mejor a ChatGPT</button></div>" +
       '<p class="hint">Se guarda como material tuyo. Agregarla a tu video la deja en el orden de la lista de tomas. En Miniatura puedes cambiarle el fondo y el diseño.</p>';
   } else if (s.type === "menu") {
     inner = '<div class="panel-h"><h3>' + esc(p.name) + "</h3>" + close + '</div><div class="menu-list"><button class="btn" data-act="dup">' + ic("copy") + 'Duplicar video</button><button class="btn danger" data-act="askDel">' + ic("x") + "Eliminar video</button></div>";
@@ -2514,6 +2540,17 @@ async function act(name, el) {
       saveFile("vidcreator-respaldo-" + new Date().toISOString().slice(0, 10) + ".json", new Blob([data], { type: "application/json" })); break;
     }
     case "restore": $("#fileBackup").click(); break;
+    case "imgPrompt": {
+      const sh = (p.shots || []).find(x => x.id === d.id); if (!sh) break;
+      const kind = /banner|logo/i.test(sh.toma) ? "banner" : "fondo";
+      await copyText(promptImagen(p, kind, S.slide && S.slide.shotId === sh.id ? S.slide.text : slideTextOf(sh), S.slide && S.slide.shotId === sh.id ? S.slide.sub : "", true));
+      toast("Instrucción copiada. Pégala en ChatGPT y revisa que las letras salgan bien."); break;
+    }
+    case "imgPromptMini": {
+      const t = p.thumb || {};
+      await copyText(promptImagen(p, "miniatura", t.l1 || "", t.l2 || "", d.txt === "1"));
+      toast(d.txt === "1" ? "Instrucción copiada (con texto). Revisa que las letras salgan bien." : "Instrucción copiada. Pídele la imagen sin texto y súbela como fondo."); break;
+    }
     case "mvMedia": {
       const i = (p.media || []).findIndex(x => x.id === d.mid), j = i + (+d.dir); if (i < 0 || j < 0 || j >= p.media.length) break;
       [p.media[i], p.media[j]] = [p.media[j], p.media[i]]; touch(p); save(p.id); render(); break;
@@ -3148,7 +3185,7 @@ $("#fileMedia").addEventListener("change", async e => {
   if (!fs.length) return;
   const p = cur(); const sh = sid && p && (p.shots || []).find(x => x.id === sid);
   if (sh) {
-    const ids = await addFiles(fs, { origin: shotFuente(sh) === "stock" ? "stock" : "propio" });
+    const ids = await addFiles(fs, { origin: shotFuente(sh) === "stock" ? "stock" : shotFuente(sh) === "texto" ? "ia" : "propio" });
     if (ids.length) { linkShotMedia(p, sh, ids); touch(p); save(p.id); toast(ids.length === 1 ? "Toma agregada a tu video" : ids.length + " tomas agregadas a tu video"); }
   } else await addFiles(fs);
   render();
