@@ -352,6 +352,7 @@ input[type=date]{width:100%;background:var(--surface);border:1px solid var(--lin
 .tk-t,.tl-t{flex:1;min-width:0;font-size:14px;line-height:1.35}.tk-t .muted,.tl-t .muted{font-size:12.5px}
 .tl-n{width:20px;text-align:center;color:var(--muted);font-size:12px}.tl-th{width:64px;height:40px;border-radius:8px;overflow:hidden;border:1px solid var(--line);padding:0;background:var(--surface);flex:none;display:grid;place-items:center}.tl-th img{width:100%;height:100%;object-fit:cover}
 .tl-b{display:flex;gap:4px;flex:none}.tl-b .btn{padding:4px 9px;min-width:34px}
+.tk-b{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:none;max-width:46%}
 /* ===== 1.8: diseño ===== */
 body{background:radial-gradient(900px 420px at 50% -140px,color-mix(in srgb,var(--accent) 11%,transparent),transparent 72%),var(--bg);background-attachment:fixed}
 #app>*{animation:rise .28s ease both}
@@ -450,7 +451,7 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 
 <script>
 "use strict";
-const APP_VERSION = "1.12.2";
+const APP_VERSION = "1.13.0";
 /* =========================================================
    VidCreator — app instalable (PWA)
    Datos en el teléfono (IndexedDB). IA y voces IA vía /api (Vercel).
@@ -1903,6 +1904,22 @@ function tabMedia(p) {
 /* --- Miniatura --- */
 const COLORS = ["#3EE6A0", "#FFD23F", "#FF4D4D", "#4C8DFF", "#FFFFFF"];
 const wordsOf = s => (String(s || "").trim().match(/\S+/g) || []).length;
+function imgTasksCard(p) {
+  const list = (p.shots || []).filter(x => shotFuente(x) === "texto");
+  if (!list.length) return "";
+  const t = p.thumb || {}; const hasBg = !!(t.bgId && (p.media || []).some(m => m.id === t.bgId));
+  const okOf = x => shotMedia(p, x).length > 0 || !!x.done;
+  const n = list.filter(okOf).length;
+  return '<div class="card"><div class="lbl-row"><h3>Imágenes de tu lista de tomas</h3><span class="mono muted">' + n + " de " + list.length + " listas</span></div>" +
+    '<p class="hint">Las imágenes que hiciste con ChatGPT se suben aquí mismo. Cada una queda en su toma y se quita de lo pendiente.</p>' +
+    list.map(x => {
+      const ok = okOf(x), linked = shotMedia(p, x).length > 0;
+      return '<div class="tk-row' + (ok ? " ok" : "") + '"><span class="tk-i">' + ic(ok ? "check" : "image") + '</span><span class="tk-t"><b>' + esc(x.seccion || "TOMA") + "</b> · " + esc(slideTextOf(x)) + '<br><span class="muted">' + (linked ? "Imagen en tu video" : x.done ? "Marcada como lista" : "Pendiente") + "</span></span>" +
+        '<span class="tk-b"><button class="btn sm" data-act="shotUpload" data-id="' + x.id + '">' + ic("up") + (linked ? "Cambiar" : "Subir") + "</button>" +
+        (hasBg && !linked ? '<button class="btn sm ghost" data-act="shotUseThumb" data-id="' + x.id + '">Usar la miniatura</button>' : "") +
+        (!ok ? '<button class="btn sm ghost" data-act="shotDone" data-id="' + x.id + '">Ya la tengo</button>' : "") + "</span></div>";
+    }).join("") + "</div>";
+}
 function tabMini(p) {
   const t = p.thumb || {}; const blobs = S.media[p.id] || {};
   const imgs = (p.media || []).filter(m => m.kind === "image" && blobs[m.id]);
@@ -1929,6 +1946,7 @@ function tabMini(p) {
       '<p class="hint">En YouTube Studio, al editar el video, entra a la miniatura y elige “Probar y comparar”. YouTube muestra cada variante a parte del público y se queda con la que logra más tiempo de visualización.</p></div>'
       : '<button class="btn" data-act="variants">' + ic("image") + "Crear 3 variantes para probar cuál funciona</button>") +
     '<p class="hint">Funciona mejor con tu cara o una escena real, máximo 4 palabras y mucho contraste. Mírala en tamaño chico antes de subirla.</p>' +
+    imgTasksCard(p) +
     '<div class="card"><h3>Una miniatura más pro con ChatGPT</h3><p class="hint">Si el fondo se ve genérico, pídele a ChatGPT una imagen mejor. Lo más seguro es pedirla <b>sin texto</b> y ponerle tu frase aquí: así las letras salen perfectas y la foto se ve más natural.</p>' +
     '<div class="actions"><button class="btn primary" data-act="imgPromptMini" data-txt="0">' + ic("copy") + 'Copiar instrucción (sin texto)</button><button class="btn" data-act="imgPromptMini" data-txt="1">' + ic("copy") + 'Con texto</button></div>' +
     '<div class="actions"><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">' + ic("ext") + 'Abrir ChatGPT</a><button class="btn" data-act="thumbUpload">' + ic("up") + "Subir la imagen como fondo</button></div>" +
@@ -2553,6 +2571,11 @@ async function act(name, el) {
       await copyText(promptImagen(p, "miniatura", t.l1 || "", t.l2 || "", d.txt === "1"));
       toast(d.txt === "1" ? "Instrucción copiada (con texto). Revisa que las letras salgan bien." : "Instrucción copiada. Pídele la imagen sin texto y súbela como fondo."); break;
     }
+    case "shotUseThumb": {
+      const sh = (p.shots || []).find(x => x.id === d.id), bg = p.thumb && p.thumb.bgId; if (!sh || !bg || !(p.media || []).some(m => m.id === bg)) break;
+      linkShotMedia(p, sh, [bg]); touch(p); save(p.id); render(); toast("Esa imagen queda también en la toma"); break;
+    }
+    case "shotDone": { const sh = (p.shots || []).find(x => x.id === d.id); if (!sh) break; sh.done = true; touch(p); save(p.id); render(); break; }
     case "mvMedia": {
       const i = (p.media || []).findIndex(x => x.id === d.mid), j = i + (+d.dir); if (i < 0 || j < 0 || j >= p.media.length) break;
       [p.media[i], p.media[j]] = [p.media[j], p.media[i]]; touch(p); save(p.id); render(); break;
