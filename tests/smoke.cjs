@@ -404,11 +404,59 @@ const check = (label, cond) => results.push([label, !!cond]);
   check("sincronizar: baja el archivo que falta aquí", down.down === 1 && back && back.size === 3);
   check("sincronizar: mensaje claro", w.eval(`syncText({ added: 2, updated: 1, removed: 0, up: 1, down: 0, skipped: 0 })`) === "Sincronizado: 2 video(s) nuevos, 1 actualizados, 1 archivo(s) subidos");
 
+  // video por escenas
+  w.eval('act("home",{dataset:{}})'); w.eval('S.homeView = "tablero"; S.sheet = null; render()'); await wait(30);
+  click('[data-act="newScenes"]'); await wait(40);
+  check("escenas: abre para pegar el guion JSON", shown("Pegar guion JSON") && !!doc.querySelector("#scJson"));
+  const dc = { slug: "la-silla-maldita", titulo: "La silla maldita de la casa de mi abuela", titulo_miniatura: "LA SILLA MALDITA", formato: "short", idioma: "es", estilo_visual: "terror", portada: true, subtitulos: true,
+    escenas: [{ texto: "Nadie en mi familia se sienta en esa silla.", prompt: "Una silla antigua de madera en un pasillo oscuro", calidad: "alta", pausa: 0.4 },
+      { texto: "Mi abuela dice que la silla elige a quién llamar.", prompt: "Abuela mirando la silla desde la puerta", calidad: "alta", pausa: 0.3 },
+      { texto: "Anoche la encontré mirando hacia mi cama.", prompt: "Dormitorio de noche, la silla frente a la cama", calidad: "alta", pausa: 0.5 }] };
+  type("#scJson", "Aquí está tu guion:\n```json\n" + JSON.stringify(dc) + "\n```"); click('[data-act="scApply"]'); await wait(40);
+  check("escenas: crea una tarjeta por escena", doc.querySelectorAll(".card.sc").length === 3);
+  const sp = w.eval("cur()");
+  check("escenas: toma título, miniatura y formato del JSON", sp.name === dc.titulo && sp.title === dc.titulo && sp.thumb.l1 === "LA SILLA MALDITA" && sp.sc.fmt === "short" && sp.sc.style === "terror" && sp.sc.subs === "palabra" && sp.sc.slug === "la-silla-maldita");
+  check("escenas: el guion queda listo para grabar en Voz", sp.script.startsWith("Nadie en mi familia") && sp.script.includes("mirando hacia mi cama"));
+  check("escenas: resumen con duración", shown("Escenas") && shown("Palabras") && shown("Buena duración para un Short") === false && shown("Muy corto"));
+  const ta = doc.querySelector('[data-sc="text"]'); ta.value = "Nadie en mi familia se atreve a sentarse en esa silla vieja."; ta.dispatchEvent(new w.Event("input", { bubbles: true }));
+  check("escenas: editar el texto actualiza el guion", w.eval("cur().script").startsWith("Nadie en mi familia se atreve"));
+  w.eval(`chan().chars = [{ id: "c1", name: "Abuela", desc: "mujer de 80 años, pelo blanco en moño, chal gris" }]`);
+  const pr = w.eval("scPrompt(cur(), cur().scenes[1])");
+  check("escenas: instrucción con estilo, formato y personaje", pr.includes("9:16") && pr.includes("suspenso") && pr.includes("chal gris") && pr.includes("Muy detallada"));
+  check("escenas: personaje solo donde aparece", !w.eval("scPrompt(cur(), cur().scenes[2])").includes("chal gris"));
+  const tl = w.eval("(() => { const t = scTimeline(cur(), null); return { n: t.items.length, total: t.total, cover: t.cover, g: t.items[0].groups.map(g => g.words.length), t1: t.items[0].t1, t0b: t.items[1].t0 }; })()");
+  check("escenas: tiempos sin voz (portada + escenas + pausas)", tl.n === 3 && tl.cover === 1.8 && Math.abs(tl.t1 - tl.t0b) < 1e-9 && tl.total > 1.8 + 3 * 1.6 && tl.g.every(n => n >= 1 && n <= 3));
+  const al = w.eval(`(() => {
+    const sr = 8000, segs = [[0.3, 2.3], [3.1, 5.1], [5.9, 7.4]], n = Math.round(8 * sr), data = new Float32Array(n);
+    segs.forEach(([a, b]) => { for (let i = Math.round(a * sr); i < Math.round(b * sr); i++) data[i] = 0.5 * Math.sin(i * 0.3); });
+    const t = scTimeline(cur(), { data, sr }); return t.items.map(it => [it.srcA, it.srcB]);
+  })()`);
+  check("escenas: con voz, cada escena cambia en las pausas reales", al.length === 3 && Math.abs(al[1][0] - 2.7) < 0.5 && Math.abs(al[2][0] - 5.5) < 0.5 && al[0][0] < 0.35);
+  const fs2 = w.eval(`scenesFromScript("[GANCHO]\\nPrimera idea corta. Segunda idea.\\n\\n[DESARROLLO]\\n" + "palabra ".repeat(40) + ". Final.").length`);
+  check("escenas: dividir un guión escrito", fs2 >= 3);
+  check("escenas: JSON sin escenas avisa", w.eval(`(() => { try { parseScenesJSON('{"titulo":"x"}'); return false; } catch (e) { return e.code === "no_scenes"; } })()`));
+  check("escenas: acepta lista simple de textos", w.eval(`parseScenesJSON('["Uno.", "Dos."]').scenes.length`) === 2);
+  const id0 = w.eval("cur().scenes[0].id");
+  click('[data-act="scMv"][data-id="' + id0 + '"][data-dir="1"]'); await wait(30);
+  check("escenas: mover una escena", w.eval("cur().scenes[1].id") === id0 && w.eval("cur().script").includes("llamar.\n\nNadie"));
+  w.eval('scCfg(cur()).end = true; scCfg(cur()).music = "tension"'); w.eval("render()"); await wait(20);
+  check("escenas: música por ambiente y cierre", shown("Tensión") && shown("Cierre al final"));
+  const draws = w.eval(`(() => { const p = cur(), plan = scTimeline(p, null), cv = document.createElement("canvas"), vis = {}; plan.items.forEach(it => { vis[it.i] = { type: "img", el: scFallback(p, it.s, 360, 640) }; });
+    [0.2, 2.5, 4, plan.total - 0.5, plan.total - 1.5].forEach(t => scDraw(cv.getContext("2d"), 360, 640, t, plan, vis, p.sc, "#FFD23F", scCoverText(p))); return true; })()`);
+  check("escenas: dibuja portada, escenas, subtítulos y cierre", draws === true);
+  click('[data-act="scPvOpen"]'); await wait(60);
+  check("escenas: vista previa con su pantalla", shown("Vista previa") && !!doc.querySelector("#scCv"));
+  click('[data-act="closeSheet"]'); await wait(20);
+  click('[data-act="scAdd"]'); await wait(30);
+  check("escenas: agregar escena", doc.querySelectorAll(".card.sc").length === 4);
+  const lastId = w.eval("cur().scenes[3].id"); click('[data-act="scDel"][data-id="' + lastId + '"]'); await wait(30);
+  check("escenas: quitar escena vacía sin preguntar", doc.querySelectorAll(".card.sc").length === 3);
+
   // respaldo como texto
   w.navigator.clipboard = { writeText: async v => { w.__bk = v; } };
   click('[data-act="settings"]'); await wait(30);
   click('[data-act="copyBackup"]'); await wait(30);
-  check("ajustes: botón para buscar actualización", !!doc.querySelector('[data-act="updNow"]') && shown("VidCreator 2.0.1"));
+  check("ajustes: botón para buscar actualización", !!doc.querySelector('[data-act="updNow"]') && shown("VidCreator 2.1.0"));
   check("respaldo por texto: copia el JSON", !!w.__bk && JSON.parse(w.__bk).app === "vidcreator");
   const bk = doc.querySelector("#f-bk"); bk.value = "esto no es un respaldo"; click('[data-act="pasteBackup"]'); await wait(30);
   check("respaldo por texto: avisa si el texto no sirve", doc.querySelector("#toast").textContent.includes("no es un respaldo"));

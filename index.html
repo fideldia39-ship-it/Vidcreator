@@ -321,6 +321,8 @@ input[type=date]{width:100%;background:var(--surface);border:1px solid var(--lin
 .shot .x{border:0;background:transparent;color:var(--muted);padding:2px 4px}
 .shot.done span{color:var(--muted);text-decoration:line-through}
 /* borrador */
+.sc-row{display:flex;gap:10px;align-items:flex-start}.sc-row textarea{flex:1;min-width:0}
+.sc-th{width:96px;height:54px;border-radius:10px;overflow:hidden;border:1px dashed var(--line);padding:0;background:var(--surface);flex:none;display:grid;place-items:center;cursor:pointer}.sc-th.v{width:54px;height:96px}.sc-th img{width:100%;height:100%;object-fit:cover}
 .pv-stage{position:relative;aspect-ratio:16/9;background:#000;border-radius:14px;overflow:hidden;max-width:100%}
 .pv-stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;animation:kb 7s ease-out both}
 @keyframes kb{from{transform:scale(1)}to{transform:scale(1.12)}}
@@ -456,7 +458,7 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 
 <script>
 "use strict";
-const APP_VERSION = "2.0.1";
+const APP_VERSION = "2.1.0";
 /* =========================================================
    VidCreator — app instalable (PWA)
    Datos en el teléfono (IndexedDB). IA y voces IA vía /api (Vercel).
@@ -1504,7 +1506,7 @@ function pvTick() {
   }
   const c = pv.cues.find(q => t >= q.a && t < q.b); const cap = $("#pvCap"); if (cap) cap.textContent = c ? wrap2(c.text) : "";
 }
-function stopPreview() { if (S.pv && S.pv.audio) S.pv.audio.pause(); S.pv = null; }
+function stopPreview() { scStop(); if (S.pv && S.pv.audio) S.pv.audio.pause(); S.pv = null; }
 function auApply(fn, msg) {
   const st = S.au; if (!st) return;
   Player.stop();
@@ -1624,7 +1626,7 @@ function viewHome() {
     '<section class="stack">' +
     '<div class="hero"><div class="avatar">' + esc((ch.name || "V").trim().charAt(0).toUpperCase()) + '</div><div class="hero-t"><button class="chanbtn" data-act="chanOpen">' + esc(ch.name) + ' <span class="muted">▾</span></button><span class="hint">' + (channels().length > 1 ? channels().length + " canales · " : "") + real.length + (real.length === 1 ? " video" : " videos") + " en la app</span></div></div>" +
     (hv === "tablero" ? goalCard + '<div class="tiles"><div class="tile"><b>' + ideas + "</b><span>Ideas</span></div><div class=\"tile\"><b>" + inProd + "</b><span>En producción</span></div><div class=\"tile\"><b>" + pubs + "</b><span>Publicados</span></div></div>" + todayCard(list) +
-      '<button class="btn primary big" data-act="new">' + ic("plus") + "Nuevo video</button>" : '<h2 class="page-t">' + titles[hv] + "</h2>") + body + "</section>";
+      '<button class="btn primary big" data-act="new">' + ic("plus") + "Nuevo video</button>" + '<button class="btn big" data-act="newScenes">' + ic("film") + "Video por escenas (pegar guion)</button>" : '<h2 class="page-t">' + titles[hv] + "</h2>") + body + "</section>";
 }
 
 function homeBoard(list) {
@@ -1795,8 +1797,8 @@ function tabEmpaqueW(p, a) {
   return '<div class="subseg">' + segBar("pack", sub, [["mini", "Miniatura"], ["titulos", "Título"], ["publicar", "Descripción"]]) + "</div>" + ({ mini: tabMini, titulos: tabTitulos, publicar: tabPublicar }[sub])(p, a);
 }
 function tabTallerW(p, a) {
-  const sub = S.tsub === "shorts" ? "shorts" : "armar";
-  return '<div class="subseg">' + segBar("tsub", sub, [["armar", "Armar el video"], ["shorts", "Shorts"]]) + "</div>" + (sub === "shorts" ? tabShorts(p, a) : tabTaller(p, a));
+  const sub = ["shorts", "escenas"].includes(S.tsub) ? S.tsub : "armar";
+  return '<div class="subseg">' + segBar("tsub", sub, [["armar", "Armar"], ["escenas", "Por escenas"], ["shorts", "Shorts"]]) + "</div>" + (sub === "shorts" ? tabShorts(p, a) : sub === "escenas" ? tabEscenas(p) : tabTaller(p, a));
 }
 function stepNav() {
   const i = TABS.findIndex(t => t[0] === S.tab); const prev = TABS[i - 1], next = TABS[i + 1];
@@ -2319,6 +2321,534 @@ function exportCard(p) {
     '<p class="hint">Se crea en tiempo real: tarda lo mismo que dura la narración. Deja la pantalla encendida y la app abierta. Ideal para Shorts y videos cortos; para videos largos con muchos cortes, CapCut sigue siendo mejor.</p></div>';
 }
 
+/* ---------- video por escenas (guion en JSON, una imagen por escena, subtítulos grandes) ---------- */
+const SC_STYLES = {
+  cine: { n: "Cinematográfico", p: "Fotografía cinematográfica realista, luz dramática, profundidad de campo, colores ricos y grano de película sutil.", g: ["#101826", "#2a3a52"] },
+  terror: { n: "Terror o misterio", p: "Atmósfera oscura y de suspenso, luz tenue y fría, sombras profundas, neblina, sensación inquietante. Sin sangre ni violencia explícita.", g: ["#07080c", "#2b1418"] },
+  ilustra: { n: "Ilustración digital", p: "Ilustración digital detallada, pinceladas suaves, colores vibrantes y composición clara.", g: ["#1b1f3a", "#3d2f6b"] },
+  anime: { n: "Estilo anime", p: "Estilo anime japonés original, líneas limpias, colores brillantes y fondos detallados. Personajes propios, no copies personajes existentes.", g: ["#1d2b4f", "#5a2d5e"] },
+  anim3d: { n: "Animación 3D", p: "Render 3D estilizado de película animada familiar, personajes de ojos grandes y expresivos, iluminación suave y cálida. Personajes propios, no copies personajes existentes.", g: ["#14324a", "#3a6a7a"] },
+  acuarela: { n: "Acuarela de cuento", p: "Ilustración en acuarela de libro infantil, textura de papel y colores suaves.", g: ["#2e3a2f", "#6b5a3a"] },
+  real: { n: "Foto realista", p: "Fotografía realista y natural, como tomada con una buena cámara, con luz natural y colores reales.", g: ["#0f1a14", "#2c4a3a"] },
+  doc: { n: "Documental o histórico", p: "Foto documental antigua, tonos sepia o desaturados y textura de época.", g: ["#1e1912", "#4a3c28"] }
+};
+const SC_MOODS = { none: "Sin música", tension: "Tensión", misterio: "Misterio", neutro: "Neutro", alegre: "Alegre", mine: "Mi música" };
+const SC_WPS = 2.5; // palabras por segundo de una narración tranquila en español
+function scCfg(p) {
+  p.sc = Object.assign({ fmt: "short", style: "cine", styleTxt: "", subs: "palabra", cover: true, coverText: "", end: false, endText: "Suscríbete para ver la siguiente", music: "none", takeId: "", slug: "" }, p.sc || {});
+  return p.sc;
+}
+const scWordsOf = t => (cleanSpeech(t).match(/\S+/g) || []).length;
+const scMediaOf = (p, s) => s && s.mediaId ? (p.media || []).find(m => m.id === s.mediaId) || null : null;
+function scEst(p) {
+  const sc = p.scenes || [], cfg = scCfg(p);
+  const words = sc.reduce((n, s) => n + scWordsOf(s.text), 0);
+  const secs = sc.reduce((n, s) => n + Math.max(1.6, scWordsOf(s.text) / SC_WPS) + (+s.pause || 0), 0) + (cfg.cover ? 1.8 : 0) + (cfg.end ? 2.5 : 0);
+  return { n: sc.length, words, secs, imgs: sc.filter(s => scMediaOf(p, s)).length };
+}
+function scLenNote(p, secs) {
+  if (scCfg(p).fmt !== "short") return secs < 60 ? { lvl: "warn", t: "Muy corto para un video horizontal: para eso conviene el formato Short." } : { lvl: "ok", t: "Duración cómoda para un video horizontal." };
+  if (secs < 15) return { lvl: "warn", t: "Muy corto: agrega texto a las escenas." };
+  if (secs <= 60) return { lvl: "ok", t: "Buena duración para un Short." };
+  if (secs <= 180) return { lvl: "warn", t: "Cabe como Short (hasta 3 min), pero los que retienen mejor suelen durar menos de 1 minuto." };
+  return { lvl: "bad", t: "Pasa de 3 minutos: YouTube no lo tomará como Short. Acorta o cambia a horizontal." };
+}
+function scSyncScript(p) { if (p.scLinked) p.script = (p.scenes || []).map(s => String(s.text || "").trim()).filter(Boolean).join("\n\n"); }
+/* lee el guion pegado: acepta el formato de Dcrypto Studio y variantes parecidas */
+function parseScenesJSON(raw) {
+  const j = typeof raw === "string" ? parseJSON(raw) : raw;
+  const o = Array.isArray(j) ? { escenas: j } : (j && typeof j === "object" ? j : {});
+  const arr = o.escenas || o.scenes || o.escena || [];
+  if (!Array.isArray(arr) || !arr.length) { const e = new Error("sin escenas"); e.code = "no_scenes"; throw e; }
+  const str = v => (v == null ? "" : typeof v === "string" ? v : typeof v === "object" ? (v.texto || v.text || v.titulo || "") : String(v)).trim();
+  const num = v => { const n = parseFloat(String(v == null ? "" : v).replace(",", ".")); return isFinite(n) ? clamp(n > 20 ? n / 1000 : n, 0, 5) : 0; };
+  const scenes = arr.map(x => typeof x === "string" ? { text: x } : (x || {})).map(x => ({
+    id: uid(), text: str(x.texto ?? x.text ?? x.narracion ?? x.narración ?? x.guion ?? x.voz),
+    prompt: str(x.prompt ?? x.prompt_imagen ?? x.imagen ?? x.image ?? x.visual ?? x.descripcion),
+    pause: num(x.pausa ?? x.pause), calidad: str(x.calidad ?? x.quality), mediaId: ""
+  })).filter(s => s.text || s.prompt);
+  if (!scenes.length) { const e = new Error("sin escenas"); e.code = "no_scenes"; throw e; }
+  const fmtRaw = norm(str(o.formato ?? o.format ?? o.aspect));
+  const styRaw = str(o.estilo_visual ?? o.estilo ?? o.style);
+  const sty = Object.keys(SC_STYLES).find(k => { const a = norm(SC_STYLES[k].n), b = norm(styRaw); return b && (a.startsWith(b.split(/\s+/)[0].slice(0, 5)) || b.includes(a.split(/\s+/)[0].slice(0, 6)) || b.includes(k)); });
+  const subRaw = o.subtitulos ?? o.subtítulos ?? o.subtitles;
+  const cov = o.portada ?? o.cover;
+  const cfg = {};
+  if (fmtRaw) cfg.fmt = /short|vertical|9.?16|reel|tiktok/.test(fmtRaw) ? "short" : "largo";
+  if (styRaw) { if (sty) { cfg.style = sty; cfg.styleTxt = ""; } else { cfg.style = "custom"; cfg.styleTxt = styRaw.slice(0, 200); } }
+  if (subRaw !== undefined) cfg.subs = subRaw === false || /^(no|false|sin|ninguno)/.test(norm(str(subRaw))) ? "no" : /frase|linea|oracion/.test(norm(str(subRaw))) ? "frase" : "palabra";
+  if (cov !== undefined) { cfg.cover = cov !== false && !/^(no|false)$/.test(norm(str(cov))); const ct = typeof cov === "boolean" ? "" : str(cov); if (ct && !/^(si|true|yes)$/.test(norm(ct))) cfg.coverText = ct.slice(0, 80); }
+  const slugTxt = str(o.slug);
+  if (slugTxt) cfg.slug = slugTxt.slice(0, 60);
+  return { scenes, cfg, titulo: str(o.titulo ?? o.title).slice(0, 100), mini: str(o.titulo_miniatura ?? o.thumbnail_title ?? o.miniatura).slice(0, 60), idioma: str(o.idioma ?? o.language) };
+}
+function applyScenes(p, r) {
+  p.scenes = r.scenes; Object.assign(scCfg(p), r.cfg);
+  if (r.titulo) { if (!p.name || p.name === "Video sin título" || p.name === "Video por escenas") p.name = r.titulo; if (!(p.title || "").trim()) p.title = r.titulo; if (!(p.topic || "").trim()) p.topic = r.titulo; }
+  if (r.mini) { p.thumb = p.thumb || {}; if (!(p.thumb.l1 || "").trim()) p.thumb.l1 = r.mini; if (!p.sc.coverText) p.sc.coverText = r.mini; }
+  if (!(p.script || "").trim() || p.scLinked) { p.scLinked = true; scSyncScript(p); }
+  bumpStage(p, "guion"); touch(p); save(p.id);
+}
+/* escenas a partir del guión que ya escribiste: un párrafo por escena, los largos se parten */
+function scenesFromScript(script) {
+  const paras = cleanSpeech(script).split(/\n\s*\n|\n/).map(x => x.trim()).filter(Boolean);
+  const out = [];
+  for (const para of paras) {
+    const sents = para.match(/[^.!?]+[.!?]*/g) || [para]; let buf = "";
+    for (const s of sents.map(x => x.trim()).filter(Boolean)) {
+      if (buf && (buf + " " + s).split(/\s+/).length > 28) { out.push(buf); buf = s; } else buf = buf ? buf + " " + s : s;
+    }
+    if (buf) out.push(buf);
+  }
+  return out.map(t => ({ id: uid(), text: t, prompt: "", pause: 0.2, calidad: "", mediaId: "" }));
+}
+function promptEscenas(p) {
+  const cfg = scCfg(p), short = cfg.fmt === "short";
+  return "Eres guionista de videos de YouTube. Escribe el guion de un " + (short ? "Short vertical de 30 a 60 segundos (90 a 150 palabras en total)" : "video horizontal de 3 a 6 minutos (450 a 900 palabras en total)") + " en español latino neutro.\n\n" +
+    ctx(p) + styleBlock() + "\n\n" +
+    "Reglas:\n- Divídelo en " + (short ? "6 a 10" : "12 a 25") + " escenas. Cada escena tiene 1 o 2 frases de narración y la descripción de UNA imagen que la acompaña.\n" +
+    "- La primera frase es un gancho fuerte que obliga a seguir mirando. El cierre invita a comentar o a ver la siguiente parte.\n" +
+    "- La descripción de la imagen es concreta: quién aparece, qué hace, dónde, el plano y la luz. Sin texto ni letras dentro de la imagen.\n" +
+    "- Si hay personajes que se repiten, descríbelos siempre con los mismos rasgos y ropa.\n- No inventes datos falsos ni cifras que no puedas respaldar.\n\n" +
+    'Formato JSON exacto: {"slug": "nombre-corto-sin-tildes", "titulo": "título del video, máximo 70 caracteres", "titulo_miniatura": "máximo 4 palabras", "formato": "' + (short ? "short" : "largo") + '", "idioma": "es", "estilo_visual": "uno de: cinematográfico, terror, ilustración, anime, animación 3D, acuarela, foto realista, documental", "portada": true, "subtitulos": "palabra", "escenas": [{"texto": "narración de la escena", "prompt": "descripción de la imagen", "calidad": "alta", "pausa": 0.3}]}';
+}
+function scCharsIn(s) {
+  const txt = norm((s.prompt || "") + " " + (s.text || ""));
+  return (chan().chars || []).filter(c => (c.name || "").trim() && (c.desc || "").trim() && new RegExp("\\b" + norm(c.name).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b").test(txt));
+}
+function scPrompt(p, s) {
+  const cfg = scCfg(p), short = cfg.fmt === "short";
+  const st = cfg.style === "custom" ? cfg.styleTxt : (SC_STYLES[cfg.style] || SC_STYLES.cine).p;
+  const chars = scCharsIn(s);
+  return "Crea UNA sola imagen (no un collage). Formato " + (short ? "vertical 9:16, 1080 x 1920 px" : "horizontal 16:9, 1920 x 1080 px") + ".\n\n" +
+    "Escena: " + (s.prompt || s.text || "").trim() + "\n" +
+    (s.prompt && s.text ? "Lo que se narra en este momento: «" + s.text.trim() + "»\n" : "") +
+    "Estilo: " + st + (/alta|high|max/.test(norm(s.calidad)) ? " Muy detallada, alta calidad." : "") + "\n" +
+    (chars.length ? "\nPersonajes (deben verse exactamente iguales en todas las imágenes de esta historia):\n" + chars.map(c => "- " + c.name.trim() + ": " + c.desc.trim()).join("\n") + "\n" : "") +
+    "\nSin texto, letras, números, logos ni marcas de agua. Deja el tercio " + (short ? "inferior" : "de abajo") + " sin detalles importantes, porque ahí van los subtítulos.";
+}
+/* ---------- tiempos: cuándo empieza cada escena y cada palabra ---------- */
+function scWordTimes(text, a, b) {
+  const ws = cleanSpeech(text).match(/\S+/g) || []; if (!ws.length) return [];
+  const wt = ws.map(w => w.length + 2 + (/[.!?…]$/.test(w) ? 4 : /[,;:]$/.test(w) ? 2 : 0));
+  const tot = wt.reduce((x, y) => x + y, 0); let acc = 0;
+  return ws.map((w, i) => { const s = a + (b - a) * acc / tot; acc += wt[i]; return { w, a: s, b: a + (b - a) * acc / tot }; });
+}
+function scGroups(words, mode) {
+  const max = mode === "frase" ? 7 : 3, out = []; let g = [];
+  words.forEach((w, i) => { g.push(w); if (g.length >= max || /[.!?…,;:]$/.test(w.w) || i === words.length - 1) { out.push({ words: g, a: g[0].a, b: g[g.length - 1].b }); g = []; } });
+  return out;
+}
+function scTimeline(p, x) {
+  const cfg = scCfg(p), sc = (p.scenes || []).filter(s => (s.text || "").trim() || scMediaOf(p, s));
+  const cover = cfg.cover ? 1.8 : 0, end = cfg.end ? 2.5 : 0;
+  let segs;
+  if (x && sc.length) {
+    const ch = timeChunks(sc.map(s => cleanSpeech(s.text) || "…"), x), D = AU.dur(x);
+    segs = ch.map((c, i) => ({ a: i === 0 ? Math.max(0, c.a - 0.12) : c.a, b: i === ch.length - 1 ? Math.min(D, c.b + 0.25) : ch[i + 1].a }));
+  } else segs = sc.map(s => ({ a: 0, b: Math.max(1.6, scWordsOf(s.text) / SC_WPS) }));
+  let t = cover; const items = [];
+  sc.forEach((s, i) => {
+    const sp = Math.max(0.4, segs[i].b - segs[i].a), pause = clamp(+s.pause || 0, 0, 5);
+    const it = { s, i, t0: t, t1: t + sp + pause, s0: t, s1: t + sp, srcA: segs[i].a, srcB: segs[i].b };
+    it.groups = cfg.subs === "no" ? [] : scGroups(scWordTimes(s.text, t + 0.05, t + sp - 0.05), cfg.subs);
+    items.push(it); t = it.t1;
+  });
+  return { items, cover, end, total: t + end, audio: !!x };
+}
+/* ---------- música generada en el teléfono, sin derechos de autor ---------- */
+const SC_MUSIC = {};
+async function scMusicBuf(mood) {
+  if (SC_MUSIC[mood]) return SC_MUSIC[mood];
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!OAC) return null;
+  const sr = 44100, L = 16, o = new OAC(2, sr * L, sr);
+  const lp = o.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = mood === "alegre" ? 5200 : 2600; lp.connect(o.destination);
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  const note = (m, t, d, type, vol, atk, rel, f) => {
+    const os = o.createOscillator(), g = o.createGain(); os.type = type; os.frequency.value = f || hz(m);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + atk); g.gain.setValueAtTime(vol, Math.max(t + atk, t + d - rel)); g.gain.linearRampToValueAtTime(0, t + d);
+    os.connect(g); g.connect(lp); os.start(t); os.stop(t + d + 0.05); return os;
+  };
+  const prog = { neutro: [[60, 64, 67, 71], [57, 60, 64, 67], [53, 57, 60, 64], [55, 59, 62, 67]], alegre: [[60, 64, 67], [55, 59, 62], [57, 60, 64], [53, 57, 60]], misterio: [[57, 60, 64], [53, 57, 60], [50, 53, 57], [52, 56, 59]] }[mood];
+  if (mood === "tension") {
+    note(0, 0, L, "sine", 0.16, 1.5, 1.5, 55); note(0, 0, L, "sine", 0.07, 2, 2, 82.4);
+    note(0, 4, 8, "sine", 0.018, 3, 3, 880); note(0, 6, 8, "sine", 0.014, 3, 3, 932.3);
+    for (let b = 0; b < L - 0.5; b += 1.1) [0, 0.26].forEach(dt => { const os = note(0, b + dt, 0.22, "sine", 0.32, 0.005, 0.18, 70); os.frequency.setValueAtTime(70, b + dt); os.frequency.exponentialRampToValueAtTime(38, b + dt + 0.2); });
+  } else if (prog) {
+    prog.forEach((ch, k) => {
+      const t = k * 4;
+      ch.forEach(m => note(m, t, 4, mood === "misterio" ? "sine" : "triangle", mood === "alegre" ? 0.035 : 0.045, 0.6, 1.0));
+      note(ch[0] - 12, t, 4, "sine", 0.1, 0.3, 0.8);
+      if (mood === "alegre") for (let e = 0; e < 16; e++) note(ch[e % ch.length] + 12, t + e * 0.25, 0.22, "triangle", 0.05, 0.005, 0.15);
+      if (mood === "alegre") for (let q = 0; q < 8; q++) note(ch[0] - 24, t + q * 0.5, 0.2, "sine", 0.12, 0.005, 0.15);
+      if (mood === "misterio") for (let e = 0; e < 8; e++) note(ch[(e * 2) % ch.length] + 24, t + e * 0.5, 0.9, "sine", 0.025, 0.005, 0.8);
+    });
+  } else return null;
+  SC_MUSIC[mood] = await o.startRendering();
+  return SC_MUSIC[mood];
+}
+/* ---------- dibujo de cada cuadro ---------- */
+function scCoverFit(c, el, W, H, z, px, py, alpha) {
+  const iw = el.naturalWidth || el.videoWidth || el.width, ih = el.naturalHeight || el.videoHeight || el.height; if (!iw || !ih) return;
+  const r = Math.max(W / iw, H / ih) * z, w = iw * r, h = ih * r;
+  c.globalAlpha = alpha == null ? 1 : alpha;
+  try { c.drawImage(el, (W - w) / 2 + px, (H - h) / 2 + py, w, h); } catch (e) {}
+  c.globalAlpha = 1;
+}
+function scFallback(p, s, W, H) {
+  const cfg = scCfg(p), g0 = (SC_STYLES[cfg.style] || SC_STYLES.cine).g;
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d");
+  const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, g0[0]); g.addColorStop(1, g0[1]); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  if (cfg.subs === "no" && (s.text || "").trim()) {
+    const size = Math.round(Math.min(W, H) * 0.075); c.font = "700 " + size + "px 'Plus Jakarta Sans', system-ui, sans-serif"; c.fillStyle = "#fff"; c.textAlign = "center"; c.textBaseline = "middle";
+    const lines = wrapLines(c, s.text.trim(), W * 0.8).slice(0, 7); lines.forEach((l, k) => c.fillText(l, W / 2, H / 2 + (k - (lines.length - 1) / 2) * size * 1.3));
+  }
+  return cv;
+}
+function scBigText(c, W, H, text, y, size, color) {
+  c.font = size + "px Anton, Impact, 'Arial Narrow', sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.lineJoin = "round";
+  const lines = wrapLines(c, String(text).toUpperCase(), W * 0.86).slice(0, 4), lh = size * 1.08;
+  lines.forEach((l, k) => { const yy = y + (k - (lines.length - 1) / 2) * lh; c.lineWidth = size * 0.16; c.strokeStyle = "rgba(0,0,0,.92)"; c.strokeText(l, W / 2, yy); c.fillStyle = color || "#fff"; c.fillText(l, W / 2, yy); });
+  return lines.length * lh;
+}
+function scCaption(c, W, H, g, t, mode, accent) {
+  const vertical = H > W, base = Math.round(vertical ? W * (mode === "frase" ? 0.075 : 0.105) : H * (mode === "frase" ? 0.07 : 0.095));
+  const pop = mode === "frase" ? 1 : 0.86 + 0.14 * clamp((t - g.a) / 0.12, 0, 1), size = Math.round(base * pop);
+  c.font = size + "px Anton, Impact, 'Arial Narrow', sans-serif"; c.textBaseline = "middle"; c.lineJoin = "round"; c.textAlign = "left";
+  const words = g.words.map(w => Object.assign({}, w, { u: w.w.toUpperCase() })), sp = c.measureText(" ").width;
+  const lines = []; let line = [], lw = 0;
+  words.forEach(w => { const ww = c.measureText(w.u).width; if (line.length && lw + sp + ww > W * 0.88) { lines.push({ ws: line, w: lw }); line = []; lw = 0; } w.ww = ww; lw += (line.length ? sp : 0) + ww; line.push(w); });
+  if (line.length) lines.push({ ws: line, w: lw });
+  const lh = size * 1.12, y0 = (vertical ? H * 0.7 : H * 0.83) - (lines.length - 1) * lh / 2;
+  lines.forEach((ln, k) => {
+    let x = (W - ln.w) / 2; const y = y0 + k * lh;
+    ln.ws.forEach(w => {
+      const on = mode !== "frase" && t >= w.a && t < w.b;
+      c.lineWidth = size * 0.18; c.strokeStyle = "rgba(0,0,0,.95)"; c.strokeText(w.u, x, y);
+      c.fillStyle = on ? accent : "#fff"; c.fillText(w.u, x, y); x += w.ww + sp;
+    });
+  });
+}
+function scDraw(c, W, H, t, plan, vis, cfg, accent, coverText) {
+  c.fillStyle = "#000"; c.fillRect(0, 0, W, H);
+  const its = plan.items; if (!its.length) return;
+  const vertical = H > W;
+  if (t < plan.cover) {
+    const v = vis[0]; if (v) scCoverFit(c, v.el, W, H, 1.06, 0, 0);
+    c.fillStyle = "rgba(0,0,0,.45)"; c.fillRect(0, 0, W, H);
+    const k = clamp(t / 0.35, 0, 1), size = Math.round((vertical ? W * 0.14 : H * 0.15) * (0.9 + 0.1 * k));
+    c.globalAlpha = k; const h = scBigText(c, W, H, coverText, H * (vertical ? 0.42 : 0.47), size, "#fff");
+    c.fillStyle = accent; c.fillRect(W / 2 - W * 0.09, H * (vertical ? 0.42 : 0.47) + h / 2 + size * 0.25, W * 0.18, Math.max(4, size * 0.08)); c.globalAlpha = 1;
+    return;
+  }
+  const last = its[its.length - 1];
+  if (t >= last.t1) {
+    const v = vis[last.i]; if (v) scCoverFit(c, v.el, W, H, 1.12, 0, 0);
+    c.fillStyle = "rgba(0,0,0,.55)"; c.fillRect(0, 0, W, H);
+    c.globalAlpha = clamp((t - last.t1) / 0.35, 0, 1); scBigText(c, W, H, cfg.endText || "Suscríbete", H / 2, Math.round(vertical ? W * 0.1 : H * 0.11), "#fff"); c.globalAlpha = 1;
+    return;
+  }
+  const k = its.findIndex(it => t >= it.t0 && t < it.t1), it = its[k < 0 ? 0 : k];
+  const frame = (j, tt) => {
+    const o = its[j], v = vis[o.i]; if (!v) return;
+    if (v.type === "vid") { scCoverFit(c, v.el, W, H, 1, 0, 0); return; }
+    const u = clamp((tt - o.t0) / Math.max(0.5, o.t1 - o.t0), 0, 1), e = u * u * (3 - 2 * u);
+    const z = o.i % 2 ? 1.14 - 0.12 * e : 1.02 + 0.12 * e, dir = [0, 1, -1][o.i % 3];
+    scCoverFit(c, v.el, W, H, z, dir * W * 0.03 * (e - 0.5), (o.i % 2 ? 1 : -1) * H * 0.015 * (e - 0.5));
+  };
+  const fade = 0.3;
+  if (k > 0 && t - it.t0 < fade && vis[its[k - 1].i]) { frame(k - 1, t); c.save(); c.globalAlpha = (t - it.t0) / fade; frame(k, t); c.restore(); c.globalAlpha = 1; }
+  else frame(k < 0 ? 0 : k, t);
+  if (cfg.subs !== "no") {
+    const g = it.groups.find(q => t >= q.a && t < q.b + 0.25) || null;
+    if (g) { const sh = c.createLinearGradient(0, H * 0.55, 0, H); sh.addColorStop(0, "rgba(0,0,0,0)"); sh.addColorStop(1, "rgba(0,0,0,.45)"); c.fillStyle = sh; c.fillRect(0, H * 0.55, W, H * 0.45); scCaption(c, W, H, g, t, cfg.subs, accent); }
+  }
+}
+/* ---------- motor: vista previa en pantalla o video exportado ---------- */
+function scTake(p) {
+  const cfg = scCfg(p); if (cfg.takeId === "none") return null;
+  const ok = (p.takes || []).filter(t => S.takes[t.id]);
+  return ok.find(t => t.id === cfg.takeId) || ok.find(t => t.kind === "editada") || ok[0] || null;
+}
+async function scPrepare(p, W, H) {
+  const cfg = scCfg(p), blobs = S.media[p.id] || (S.media[p.id] = {});
+  const tk = scTake(p); let x = null, nBuf = null;
+  if (tk) { try { nBuf = await decodeBuf(S.takes[tk.id].blob); x = await decodeBlob(S.takes[tk.id].blob); } catch (e) { x = null; nBuf = null; } }
+  const plan = scTimeline(p, x), vis = {}, vids = {};
+  for (const it of plan.items) {
+    const m = scMediaOf(p, it.s); let v = null;
+    if (m) {
+      let b = blobs[m.id];
+      if (!b) { const bl = await DB.get("blobs", m.id).catch(() => null); if (bl) b = blobs[m.id] = { url: URL.createObjectURL(bl), kind: m.kind, blob: bl }; }
+      if (b) try {
+        if (m.kind === "image") v = { type: "img", el: getImg(m.id) || await loadImage(b.url) };
+        else {
+          if (!vids[m.id]) { const ve = document.createElement("video"); ve.src = b.url; ve.muted = true; ve.playsInline = true; ve.loop = true; ve.preload = "auto"; await Promise.race([once(ve, "loadeddata"), new Promise(r => setTimeout(r, 4000))]); vids[m.id] = ve; }
+          if (vids[m.id].videoWidth) v = { type: "vid", el: vids[m.id] };
+        }
+      } catch (e) { v = null; }
+    }
+    vis[it.i] = v || { type: "img", el: scFallback(p, it.s, W, H) };
+  }
+  let mBuf = null;
+  if (cfg.music === "mine" && p.music) { const mb = await DB.get("blobs", p.music.id).catch(() => null); if (mb) try { mBuf = await decodeBuf(mb); } catch (e) {} }
+  else if (cfg.music && cfg.music !== "none" && cfg.music !== "mine") mBuf = await scMusicBuf(cfg.music).catch(() => null);
+  if (document.fonts && document.fonts.load) await Promise.race([document.fonts.load("100px Anton").catch(() => {}), new Promise(r => setTimeout(r, 1500))]);
+  return { plan, vis, nBuf, mBuf, cfg };
+}
+function scAudio(p, prep, out, startAt) {
+  const actx = ac(), srcs = [];
+  if (prep.nBuf) prep.plan.items.forEach(it => {
+    const s = actx.createBufferSource(); s.buffer = prep.nBuf; s.connect(out);
+    s.start(startAt + it.s0, it.srcA, Math.max(0.05, it.srcB - it.srcA)); srcs.push(s);
+  });
+  if (prep.mBuf) {
+    const m = actx.createBufferSource(); m.buffer = prep.mBuf; m.loop = true;
+    const g = actx.createGain(); m.connect(g); g.connect(out);
+    const base = (p.musicVol ?? 40) / 100 * (prep.nBuf ? 0.4 : 0.6), duck = base * 0.3;
+    g.gain.setValueAtTime(prep.nBuf ? duck : base, startAt);
+    if (prep.nBuf) prep.plan.items.forEach(it => { g.gain.setTargetAtTime(duck, startAt + it.s0 - 0.1, 0.12); if (it.t1 - it.s1 > 0.5) g.gain.setTargetAtTime(base, startAt + it.s1 + 0.05, 0.15); });
+    if (prep.nBuf && prep.plan.cover) g.gain.setValueAtTime(base, startAt);
+    g.gain.setTargetAtTime(0, startAt + prep.plan.total - 0.9, 0.3);
+    m.start(startAt); srcs.push(m);
+  }
+  return srcs;
+}
+function scVideoSync(prep, t, playing) {
+  const its = prep.plan.items, k = its.findIndex(it => t >= it.t0 && t < it.t1), want = new Map();
+  if (k >= 0) { want.set(prep.vis[its[k].i], k); if (k > 0 && t - its[k].t0 < 0.3) want.set(prep.vis[its[k - 1].i], k - 1); }
+  const seen = new Set();
+  its.forEach(it => {
+    const v = prep.vis[it.i]; if (!v || v.type !== "vid" || seen.has(v)) return; seen.add(v);
+    if (playing && want.has(v)) { const j = String(want.get(v)); if (v.el.dataset.sc !== j) { v.el.dataset.sc = j; try { v.el.currentTime = 0; } catch (e) {} } if (v.el.paused) v.el.play().catch(() => {}); }
+    else if (!v.el.paused) v.el.pause();
+  });
+}
+const scCoverText = p => { const cfg = scCfg(p); return (cfg.coverText || (p.thumb && p.thumb.l1) || p.title || p.name || "").trim() || "Mi video"; };
+const scAccent = p => scCfg(p).color || "#FFD23F";
+function scStop() { const r = S.scRun; if (!r) return; r.stop = true; (r.srcs || []).forEach(s => { try { s.stop(); } catch (e) {} }); Object.values(r.prep ? r.prep.vis : {}).forEach(v => { if (v && v.type === "vid") v.el.pause(); }); S.scRun = null; const b = document.querySelector('[data-act="scPvPlay"]'); if (b) b.innerHTML = ic("play") + "Reproducir"; }
+async function scPreview(p) {
+  if (S.scRun) { scStop(); return; }
+  const cv = $("#scCv"); if (!cv) return;
+  const run = S.scRun = { stop: false, srcs: [] };
+  const b = document.querySelector('[data-act="scPvPlay"]'); if (b) b.innerHTML = '<span class="spin"></span>Preparando…';
+  const actx = ac(); if (actx.state === "suspended") await actx.resume().catch(() => {});
+  const prep = await scPrepare(p, cv.width, cv.height); if (run.stop) return; run.prep = prep;
+  const startAt = actx.currentTime + 0.15; run.srcs = scAudio(p, prep, actx.destination, startAt);
+  if (b) b.innerHTML = ic("stop") + "Detener";
+  const accent = scAccent(p), coverText = scCoverText(p), total = prep.plan.total;
+  const tick = () => {
+    if (run.stop || S.scRun !== run) return;
+    const c2 = $("#scCv"); const t = Math.max(0, actx.currentTime - startAt);
+    if (c2) scDraw(c2.getContext("2d"), c2.width, c2.height, t, prep.plan, prep.vis, prep.cfg, accent, coverText);
+    scVideoSync(prep, t, true);
+    const tl = $("#scT"); if (tl) tl.textContent = fmtDur(t) + " / " + fmtDur(total);
+    const bar = $("#scBar"); if (bar) bar.style.width = Math.min(100, t / total * 100) + "%";
+    if (t > total + 0.2) { scStop(); return; }
+    requestAnimationFrame(tick);
+  };
+  tick();
+}
+async function scExport(p) {
+  const mime = pickVideoMime();
+  if (!mime || !HTMLCanvasElement.prototype.captureStream) { toast("Este navegador no puede crear videos. Usa Chrome actualizado."); return; }
+  if (!(p.scenes || []).length) { toast("Primero agrega escenas."); return; }
+  scStop();
+  const cfg = scCfg(p), vertical = cfg.fmt === "short";
+  await runBusy("scExport", "Preparando el video", async (signal, setLabel) => {
+    let wake = null; try { if (navigator.wakeLock) wake = await navigator.wakeLock.request("screen"); } catch (e) {}
+    const W = vertical ? 720 : 1280, H = vertical ? 1280 : 720;
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d");
+    const actx = ac(); if (actx.state === "suspended") await actx.resume();
+    const prep = await scPrepare(p, W, H);
+    const dest = actx.createMediaStreamDestination();
+    const startAt = actx.currentTime + 0.3, srcs = scAudio(p, prep, dest, startAt);
+    const stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: vertical ? 5000000 : 6000000 });
+    const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    const accent = scAccent(p), coverText = scCoverText(p), total = prep.plan.total;
+    scDraw(c, W, H, 0, prep.plan, prep.vis, prep.cfg, accent, coverText);
+    rec.start(500);
+    await new Promise(res => {
+      const tick = () => {
+        if (signal.aborted) return res();
+        const t = Math.max(0, actx.currentTime - startAt);
+        scDraw(c, W, H, t, prep.plan, prep.vis, prep.cfg, accent, coverText); scVideoSync(prep, t, true);
+        setLabel("Creando video " + Math.min(100, Math.round(t / total * 100)) + "% · no cierres la app");
+        if (t >= total + 0.3) return res();
+        setTimeout(tick, 33);
+      };
+      tick();
+    });
+    const stopped = once(rec, "stop"); rec.stop(); await stopped;
+    srcs.forEach(s => { try { s.stop(); } catch (e) {} });
+    Object.values(prep.vis).forEach(v => { if (v && v.type === "vid") v.el.pause(); });
+    stream.getTracks().forEach(tr => tr.stop());
+    if (wake) wake.release().catch(() => {});
+    if (signal.aborted) { toast("Exportación cancelada"); return; }
+    const type = mime.split(";")[0], ext = type.includes("mp4") ? "mp4" : "webm";
+    S.scOut = { pid: p.id, blob: new Blob(chunks, { type }), name: slug(cfg.slug || p.title || p.name) + (vertical ? "-short" : "") + "." + ext, ext };
+    bumpStage(p, "editado"); touch(p); save(p.id);
+    toast("Video listo");
+  });
+}
+/* ---------- pantalla "Por escenas" ---------- */
+function scSumHTML(p) {
+  const e = scEst(p), tk = scTake(p), dur = tk && tk.dur ? tk.dur + (scCfg(p).cover ? 1.8 : 0) + (scCfg(p).end ? 2.5 : 0) + (p.scenes || []).reduce((n, s) => n + (+s.pause || 0), 0) : e.secs;
+  const ln = scLenNote(p, dur);
+  return '<div class="tiles"><div class="tile"><b>' + e.n + '</b><span>Escenas</span></div><div class="tile"><b>' + e.words + '</b><span>Palabras</span></div><div class="tile"><b>' + (tk && tk.dur ? "" : "≈") + fmtDur(dur) + "</b><span>Duración</span></div></div>" +
+    '<p class="hint"><span class="lvl lvl-' + ln.lvl + '">' + (ln.lvl === "ok" ? "Bien" : ln.lvl === "warn" ? "Revisar" : "Ojo") + "</span> " + ln.t + " " + e.imgs + " de " + e.n + " escenas con imagen.</p>";
+}
+function scSceneCard(p, s, i, n) {
+  const m = scMediaOf(p, s), b = m && (S.media[p.id] || {})[m.id];
+  const th = m ? (m.kind === "image" && b ? '<img src="' + b.url + '" alt="">' : m.thumb ? '<img src="' + m.thumb + '" alt="">' : ic("video")) : '<span class="muted" style="font-size:11px;padding:4px;text-align:center">Sin imagen</span>';
+  const w = scWordsOf(s.text);
+  return '<div class="card sc" id="sc-' + s.id + '"><div class="lbl-row"><b>Escena ' + (i + 1) + '</b><span><span class="mono muted" id="scw-' + s.id + '">' + w + " pal. · ≈" + fmtSec(Math.max(1.6, w / SC_WPS)) + "</span>" +
+    '<button class="btn sm ghost" data-act="scMv" data-id="' + s.id + '" data-dir="-1"' + (i === 0 ? " disabled" : "") + ' aria-label="Subir">↑</button><button class="btn sm ghost" data-act="scMv" data-id="' + s.id + '" data-dir="1"' + (i === n - 1 ? " disabled" : "") + ' aria-label="Bajar">↓</button><button class="btn sm ghost danger" data-act="scDel" data-id="' + s.id + '" aria-label="Quitar escena">✕</button></span></div>' +
+    '<div class="sc-row"><button class="sc-th' + (scCfg(p).fmt === "short" ? " v" : "") + '" data-act="scUpload" data-id="' + s.id + '" aria-label="' + (m ? "Cambiar imagen" : "Subir imagen") + '">' + th + "</button>" +
+    '<textarea rows="3" data-sc="text" data-id="' + s.id + '" placeholder="Lo que se narra en esta escena">' + esc(s.text) + "</textarea></div>" +
+    '<details class="shotd"' + (S.scOpen === s.id ? " open" : "") + '><summary>Imagen y pausa</summary>' +
+    '<label class="field"><span>Qué se ve (para pedir la imagen)</span><textarea rows="2" data-sc="prompt" data-id="' + s.id + '" placeholder="Ej: una silla antigua en un pasillo oscuro, luz de linterna">' + esc(s.prompt) + "</textarea></label>" +
+    '<div class="actions"><button class="btn" data-act="scCopy" data-id="' + s.id + '">' + ic("copy") + 'Copiar instrucción</button><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">' + ic("ext") + "Abrir ChatGPT</a></div>" +
+    '<div class="actions"><button class="btn primary" data-act="scUpload" data-id="' + s.id + '">' + ic("up") + (m ? "Cambiar imagen o clip" : "Subir imagen o clip") + "</button>" + (m ? '<button class="btn ghost danger" data-act="scUnlink" data-id="' + s.id + '">Quitar de la escena</button>' : "") + "</div>" +
+    '<label class="slider"><span>Pausa al final</span><input type="range" min="0" max="3" step="0.1" data-sc="pause" data-id="' + s.id + '" value="' + (+s.pause || 0) + '"><span class="mono" id="scp-' + s.id + '">' + fmtSec(+s.pause || 0) + "</span></label>" +
+    "</details></div>";
+}
+function scCharsCard() {
+  const cs = chan().chars || [];
+  return '<details class="card"' + (S.scChars ? " open" : "") + '><summary><b>Personajes del canal</b> <span class="muted">(' + cs.length + ")</span></summary>" +
+    '<p class="hint">Describe una vez a cada personaje que se repite. Cuando su nombre aparece en una escena, la instrucción para ChatGPT incluye su descripción, para que se vea igual en todas las imágenes.</p>' +
+    cs.map(c => '<div class="stack" style="gap:6px;margin-top:10px"><div class="row"><input type="text" data-char="name" data-id="' + c.id + '" value="' + esc(c.name) + '" placeholder="Nombre. Ej: Mateo"><button class="btn sm ghost danger" data-act="charDel" data-id="' + c.id + '" aria-label="Quitar personaje">✕</button></div>' +
+      '<textarea rows="2" data-char="desc" data-id="' + c.id + '" placeholder="Cómo es: edad, pelo, ropa, rasgos. Ej: niño de 8 años, pelo castaño oscuro, polo azul marino">' + esc(c.desc) + "</textarea></div>").join("") +
+    '<div class="actions"><button class="btn" data-act="charAdd">' + ic("plus") + "Agregar personaje</button></div></details>";
+}
+function tabEscenas(p) {
+  const cfg = scCfg(p), sc = p.scenes || [];
+  const start = '<div class="card"><h3>Arma tu video por escenas</h3>' +
+    '<p class="hint">Cada escena tiene su texto y su imagen. Pega el guion en JSON (el formato de Dcrypto Studio sirve tal cual), pídeselo a la IA o divide el guión que ya escribiste.</p>' +
+    '<label class="field"><span>Tema del video (para pedirlo a la IA)</span><input type="text" data-field="topic" value="' + esc(p.topic) + '" placeholder="Ej: La silla maldita de la casa de mi abuela"></label>' +
+    '<div class="seg" style="width:100%"><button style="flex:1" data-act="scSet" data-k="fmt" data-v="short" class="' + (cfg.fmt === "short" ? "on" : "") + '">Short vertical 9:16</button><button style="flex:1" data-act="scSet" data-k="fmt" data-v="largo" class="' + (cfg.fmt !== "short" ? "on" : "") + '">Horizontal 16:9</button></div>' +
+    '<div class="actions"><button class="btn primary" data-act="scPaste">' + ic("copy") + 'Pegar guion JSON</button><button class="btn" data-act="scGen"' + (S.busy.scGen ? " disabled" : "") + ">" + ic("wand") + "Pedir guion a la IA</button>" +
+    ((p.script || "").trim() ? '<button class="btn" data-act="scFromScript">Dividir mi guión</button>' : "") + "</div>" + busyUI("scGen") +
+    "</div>";
+  if (!sc.length) return '<section class="stack">' + start + scCharsCard() + "</section>";
+  const takes = (p.takes || []).filter(t => S.takes[t.id]), tk = scTake(p);
+  const look = '<div class="card"><h3>Cómo se ve</h3>' +
+    '<div class="seg" style="width:100%"><button style="flex:1" data-act="scSet" data-k="fmt" data-v="short" class="' + (cfg.fmt === "short" ? "on" : "") + '">Short 9:16</button><button style="flex:1" data-act="scSet" data-k="fmt" data-v="largo" class="' + (cfg.fmt !== "short" ? "on" : "") + '">Horizontal 16:9</button></div>' +
+    '<label class="field"><span>Estilo de las imágenes</span><select data-scc="style">' + Object.entries(SC_STYLES).map(([k, v]) => '<option value="' + k + '"' + (cfg.style === k ? " selected" : "") + ">" + v.n + "</option>").join("") + (cfg.styleTxt ? '<option value="custom"' + (cfg.style === "custom" ? " selected" : "") + ">Del guion: " + esc(cfg.styleTxt.slice(0, 40)) + "</option>" : "") + "</select></label>" +
+    '<label class="field"><span>Subtítulos</span><select data-scc="subs"><option value="palabra"' + (cfg.subs === "palabra" ? " selected" : "") + '>Grandes, palabra por palabra</option><option value="frase"' + (cfg.subs === "frase" ? " selected" : "") + '>Por frase</option><option value="no"' + (cfg.subs === "no" ? " selected" : "") + ">Sin subtítulos</option></select></label>" +
+    '<div class="field"><span>Color de la palabra que se está diciendo</span><div class="chips">' + ["#FFD23F", "#3EE6A0", "#FF4D4D", "#4C8DFF"].map(c => '<button class="chipbtn' + (scAccent(p) === c ? " on" : "") + '" data-act="scSet" data-k="color" data-v="' + c + '" aria-label="Color ' + c + '"><span style="display:inline-block;width:18px;height:18px;border-radius:50%;background:' + c + ';vertical-align:middle"></span></button>').join("") + "</div></div>" +
+    '<button class="toggle' + (cfg.cover ? " on" : "") + '" data-act="scSet" data-k="cover" data-v="' + (cfg.cover ? "0" : "1") + '"><span class="sw-t"></span><span>Portada al inicio</span></button>' +
+    (cfg.cover ? '<input type="text" data-scc="coverText" value="' + esc(cfg.coverText) + '" placeholder="' + esc(scCoverText(p)) + '">' : "") +
+    '<button class="toggle' + (cfg.end ? " on" : "") + '" data-act="scSet" data-k="end" data-v="' + (cfg.end ? "0" : "1") + '"><span class="sw-t"></span><span>Cierre al final</span></button>' +
+    (cfg.end ? '<input type="text" data-scc="endText" value="' + esc(cfg.endText) + '" placeholder="Suscríbete para ver la siguiente">' : "") + "</div>";
+  const sound = '<div class="card"><h3>Voz y música</h3>' +
+    '<div class="field"><span>Narración</span><div class="chips scrollx">' + takes.map(t => '<button class="chipbtn' + (tk && t.id === tk.id ? " on" : "") + '" data-act="scSet" data-k="takeId" data-v="' + t.id + '">' + esc(t.name) + "</button>").join("") +
+    '<button class="chipbtn' + (!tk ? " on" : "") + '" data-act="scSet" data-k="takeId" data-v="none">Sin voz</button></div></div>' +
+    (tk ? '<p class="hint">Cada escena sigue a la voz: la app busca las pausas de la narración para cambiar de imagen en el momento justo.</p>'
+      : '<p class="hint">Sin voz, cada escena dura lo que toma leerla y los subtítulos cuentan la historia. ' + (p.scLinked ? "El texto de las escenas ya está en la pestaña Voz para grabarlo o generarlo con voz IA." : "") + ' <button class="btn sm ghost" data-act="tab" data-t="voz">Ir a Voz</button></p>') +
+    '<label class="field"><span>Música</span><select data-scc="music">' + Object.entries(SC_MOODS).filter(([k]) => k !== "mine" || p.music).map(([k, v]) => '<option value="' + k + '"' + (cfg.music === k ? " selected" : "") + ">" + v + (k === "mine" ? ": " + esc(p.music.name) : "") + "</option>").join("") + "</select></label>" +
+    (cfg.music !== "none" ? '<label class="slider"><span>Volumen</span><input type="range" id="ex-mv" data-ex="musicVol" min="5" max="100" value="' + (p.musicVol ?? 40) + '"><span class="mono" id="ex-mvv">' + (p.musicVol ?? 40) + "%</span></label>" : "") +
+    (p.music ? "" : '<button class="btn sm ghost" data-act="musicAdd">' + ic("up") + "Usar una canción mía</button>") +
+    '<p class="hint">Tensión, Misterio, Neutro y Alegre se generan en el teléfono: no tienen derechos de autor. ' + (tk ? "La música baja sola cuando hablas." : "") + "</p></div>";
+  const list = '<div class="lbl-row"><h3 style="margin:0">Escenas</h3><span><button class="btn sm ghost" data-act="scUpAll">' + ic("up") + 'Subir varias</button><button class="btn sm ghost" data-act="scCopyAll">' + ic("copy") + "Copiar todas</button></span></div>" +
+    '<p class="hint">Toca el cuadro de una escena para ponerle imagen. Con “Subir varias” eliges muchas imágenes de una vez y se reparten en orden en las escenas que no tienen.</p>' +
+    sc.map((s, i) => scSceneCard(p, s, i, sc.length)).join("") +
+    '<div class="actions"><button class="btn" data-act="scAdd">' + ic("plus") + 'Agregar escena</button><button class="btn ghost" data-act="scPaste">Reemplazar con otro JSON</button></div>';
+  const out = S.scOut && S.scOut.pid === p.id ? S.scOut : null;
+  const go = '<div class="card"><h3>Crear el video</h3>' +
+    '<div class="actions"><button class="btn" data-act="scPvOpen">' + ic("play") + 'Vista previa</button><button class="btn primary" data-act="scRun"' + (S.busy.scExport ? " disabled" : "") + ">" + ic("video") + "Crear video</button></div>" + busyUI("scExport") +
+    (out ? '<div class="actions"><button class="btn primary" data-act="scShare">' + ic("share") + 'Compartir</button><button class="btn" data-act="scSave">' + ic("dl") + "Descargar ." + out.ext + "</button></div>" : "") +
+    '<p class="hint">Se crea en el teléfono en tiempo real: tarda lo mismo que dura el video. Deja la pantalla encendida y la app abierta.</p></div>';
+  return '<section class="stack"><div class="card" id="scSum">' + scSumHTML(p) + "</div>" + look + sound + scCharsCard() + list + go + "</section>";
+}
+function scSheet(p) {
+  const s = S.sheet;
+  if (s.type === "scjson") {
+    return '<div class="panel-h"><h3>Pegar guion JSON</h3><button class="icon" data-act="closeSheet" aria-label="Cerrar">' + ic("x") + "</button></div>" +
+      '<p class="hint">Pega el guion completo, con las llaves { } incluidas. Sirve el formato de Dcrypto Studio y la respuesta de ChatGPT o Claude.</p>' +
+      '<textarea id="scJson" rows="10" placeholder=\'{"titulo": "...", "escenas": [{"texto": "...", "prompt": "...", "pausa": 0.3}]}\'>' + esc(S.scJson || "") + "</textarea>" +
+      '<div class="actions"><button class="btn primary" data-act="scApply">' + ic("check") + 'Crear escenas</button><button class="btn" data-act="scPasteClip">Pegar del portapapeles</button></div>' +
+      '<details><summary class="hint">¿No tienes el JSON? Pídeselo a cualquier IA</summary><p class="hint">Copia esta instrucción, pégala en ChatGPT o Claude y trae de vuelta la respuesta.</p><div class="actions"><button class="btn" data-act="scCopyFmt">' + ic("copy") + "Copiar instrucción</button></div></details>";
+  }
+  const vertical = scCfg(p).fmt === "short";
+  return '<div class="panel-h"><h3>Vista previa</h3><button class="icon" data-act="closeSheet" aria-label="Cerrar">' + ic("x") + "</button></div>" +
+    '<div style="display:grid;place-items:center"><canvas id="scCv" width="' + (vertical ? 360 : 640) + '" height="' + (vertical ? 640 : 360) + '" style="width:' + (vertical ? "min(100%,300px)" : "100%") + ';border-radius:14px;background:#000"></canvas></div>' +
+    '<div class="meter"><i id="scBar" style="width:0%;background:var(--accent)"></i></div><div class="lbl-row"><span class="mono muted" id="scT">0:00</span></div>' +
+    '<div class="actions"><button class="btn primary" data-act="scPvPlay">' + ic("play") + "Reproducir</button></div>" +
+    '<p class="hint">Así se verá y sonará el video, con la voz y la música mezcladas. Si te gusta, ciérrala y toca “Crear video”.</p>';
+}
+function scFirstFrame(p) {
+  const cv = $("#scCv"); if (!cv) return;
+  scPrepare(p, cv.width, cv.height).then(prep => { const c2 = $("#scCv"); if (c2 && !S.scRun) scDraw(c2.getContext("2d"), c2.width, c2.height, prep.plan.cover ? 1 : 0.5, prep.plan, prep.vis, prep.cfg, scAccent(p), scCoverText(p)); }).catch(() => {});
+}
+async function scAct(name, el, p) {
+  const d = el.dataset, sc = p ? (p.scenes = p.scenes || []) : [], find = id => sc.find(x => x.id === id);
+  switch (name) {
+    case "scSet": {
+      const cfg = scCfg(p), v = d.v;
+      if (d.k === "cover" || d.k === "end") cfg[d.k] = v === "1"; else cfg[d.k] = v;
+      touch(p); save(p.id); render(); return true;
+    }
+    case "scPaste": S.scJson = S.scJson || ""; S.sheet = { type: "scjson" }; renderSheet(); return true;
+    case "scPasteClip": { try { S.scJson = await navigator.clipboard.readText(); renderSheet(); } catch (e) { toast("No pude leer el portapapeles. Mantén presionado el cuadro y elige Pegar."); } return true; }
+    case "scCopyFmt": await copyText(promptEscenas(p)); return true;
+    case "scApply": {
+      const txt = (($("#scJson") || {}).value || S.scJson || "").trim();
+      if (!txt) { toast("Pega primero el guion."); return true; }
+      let r; try { r = parseScenesJSON(txt); } catch (e) { toast(e.code === "no_scenes" ? "El JSON no trae escenas. Revisa que tenga la lista \"escenas\"." : "No pude leer ese texto. Copia el JSON completo, con las llaves { }."); return true; }
+      if (sc.length && !confirm("Esto reemplaza las " + sc.length + " escenas actuales. ¿Seguir?")) return true;
+      applyScenes(p, r); S.scJson = ""; S.sheet = null; renderSheet(); render(); toast(r.scenes.length + " escenas creadas"); return true;
+    }
+    case "scGen": {
+      if (!(p.topic || "").trim()) { toast("Escribe primero el tema del video."); return true; }
+      if (sc.length && !confirm("Esto reemplaza las " + sc.length + " escenas actuales. ¿Seguir?")) return true;
+      const j = await askJSON("scGen", "Escribiendo el guion por escenas", promptEscenas(p));
+      if (!j) return true;
+      try { applyScenes(p, parseScenesJSON(j)); render(); toast("Guion listo: revisa cada escena"); } catch (e) { toast("La respuesta no trajo escenas. Toca de nuevo."); }
+      return true;
+    }
+    case "scFromScript": {
+      if (sc.length && !confirm("Esto reemplaza las " + sc.length + " escenas actuales. ¿Seguir?")) return true;
+      p.scenes = scenesFromScript(p.script); p.scLinked = false; touch(p); save(p.id); render(); toast(p.scenes.length + " escenas creadas desde tu guión"); return true;
+    }
+    case "scAdd": { const s = { id: uid(), text: "", prompt: "", pause: 0.2, calidad: "", mediaId: "" }; sc.push(s); touch(p); save(p.id); render(); const ta = document.querySelector('[data-sc="text"][data-id="' + s.id + '"]'); if (ta) { if (ta.scrollIntoView) ta.scrollIntoView({ block: "center" }); ta.focus(); } return true; }
+    case "scDel": { const i = sc.findIndex(x => x.id === d.id); if (i < 0) return true; if ((sc[i].text || "").trim() && !confirm("¿Quitar la escena " + (i + 1) + "?")) return true; sc.splice(i, 1); scSyncScript(p); touch(p); save(p.id); render(); return true; }
+    case "scMv": { const i = sc.findIndex(x => x.id === d.id), j = i + (+d.dir); if (i < 0 || j < 0 || j >= sc.length) return true; [sc[i], sc[j]] = [sc[j], sc[i]]; scSyncScript(p); touch(p); save(p.id); render(); return true; }
+    case "scUpload": S.scUp = d.id; S.scOpen = d.id; S.shotUp = null; $("#fileMedia").click(); return true;
+    case "scUpAll": S.scUp = "*"; S.shotUp = null; $("#fileMedia").click(); return true;
+    case "scUnlink": { const s = find(d.id); if (s) { s.mediaId = ""; touch(p); save(p.id); render(); } return true; }
+    case "scCopy": { const s = find(d.id); if (s) { await copyText(scPrompt(p, s)); toast("Instrucción copiada. Pégala en ChatGPT y sube la imagen que te dé."); } return true; }
+    case "scCopyAll": await copyText(sc.map((s, i) => "ESCENA " + (i + 1) + "\n" + scPrompt(p, s)).join("\n\n---\n\n")); return true;
+    case "charAdd": { const c = chan(); c.chars = c.chars || []; const n = { id: uid(), name: "", desc: "" }; c.chars.push(n); S.scChars = true; save("settings"); render(); const f = document.querySelector('[data-char="name"][data-id="' + n.id + '"]'); if (f) f.focus(); return true; }
+    case "charDel": { const c = chan(); c.chars = (c.chars || []).filter(x => x.id !== d.id); S.scChars = true; save("settings"); render(); return true; }
+    case "scPvOpen": S.sheet = { type: "scpv" }; renderSheet(); scFirstFrame(p); return true;
+    case "scPvPlay": scPreview(p); return true;
+    case "scRun": scExport(p); return true;
+    case "scShare": if (S.scOut) shareFile(S.scOut.name, S.scOut.blob); return true;
+    case "scSave": if (S.scOut) saveFile(S.scOut.name, S.scOut.blob); return true;
+    case "newScenes": {
+      const id = uid(); S.docs[id] = newProject({ name: "Video por escenas", sc: { fmt: "short" } }); save(id, 100);
+      S.pid = id; S.view = "project"; S.tab = "taller"; S.tsub = "escenas"; S.scJson = ""; S.sheet = { type: "scjson" }; render(); window.scrollTo(0, 0); return true;
+    }
+  }
+  return false;
+}
+/* archivos elegidos para una escena (o para varias en orden) */
+async function scFiles(p, target, fs) {
+  const sc = p.scenes || [];
+  fs = fs.slice().sort((a, b) => (a.lastModified || 0) - (b.lastModified || 0) || String(a.name).localeCompare(String(b.name), "es", { numeric: true }));
+  const ids = await addFiles(fs, { origin: "ia" });
+  const meta = id => (p.media || []).find(m => m.id === id);
+  ids.forEach(id => { const m = meta(id); if (m && m.kind === "video") m.origin = "propio"; });
+  let slots;
+  if (target === "*") slots = sc.filter(s => !scMediaOf(p, s));
+  else { const i = sc.findIndex(s => s.id === target); slots = i < 0 ? [] : [sc[i]].concat(sc.slice(i + 1).filter(s => !scMediaOf(p, s))); }
+  let n = 0; ids.forEach((id, k) => { if (slots[k]) { slots[k].mediaId = id; n++; } });
+  touch(p); save(p.id);
+  toast(n ? (n === 1 ? "Imagen puesta en la escena" : n + " imágenes repartidas en las escenas") : "No quedaban escenas sin imagen");
+}
+
 /* ---------- hojas (paneles inferiores) ---------- */
 function renderSheet() {
   const el = $("#sheet"); const s = S.sheet; const p = cur();
@@ -2402,6 +2932,8 @@ function renderSheet() {
       '<div class="actions"><button class="btn primary" data-act="pvPlay">' + ic(playing ? "pause" : "play") + (playing ? "Pausa" : "Reproducir") + '</button><button class="btn" data-act="pvSrt">' + ic("dl") + 'Subtítulos .srt</button></div><button class="btn" data-act="cqOpen">' + ic("wave") + "Revisar y corregir subtítulos</button>" +
       '<p class="hint">' + (pv.imgs.length ? pv.imgs.length + " fotos repartidas a lo largo de la narración. " : "Sube fotos o videos en “Fotos y tomas” para verlos aquí. ") + "Revisa el ritmo y los subtítulos antes de exportar.</p>" +
       exportCard(p);
+  } else if (s.type === "scjson" || s.type === "scpv") {
+    inner = scSheet(p);
   } else if (s.type === "slide") {
     const sl = S.slide; if (!sl) { S.sheet = null; el.hidden = true; return; }
     inner = '<div class="panel-h"><h3>Imagen de texto</h3>' + close + "</div>" +
@@ -2559,6 +3091,7 @@ const FIRST_SHOTS = [{"seccion": "GANCHO", "fuente": "texto", "toma": "Texto gra
 /* ---------- acciones ---------- */
 async function act(name, el) {
   const p = cur(); const d = el.dataset;
+  if ((/^sc[A-Z]/.test(name) || name === "charAdd" || name === "charDel" || name === "newScenes") && (p || name === "newScenes") && await scAct(name, el, p)) return;
   switch (name) {
     case "loadFirst": {
       if (!p) break;
@@ -2972,7 +3505,7 @@ async function act(name, el) {
     case "exFmt": S.ex.vertical = d.v === "v"; renderSheet(); break;
     case "exSubs": S.ex.subs = !S.ex.subs; renderSheet(); break;
     case "musicAdd": $("#fileMusic").click(); break;
-    case "musicDel": if (p.music) { DB.del("blobs", p.music.id).catch(() => {}); delete p.music; touch(p); save(p.id); renderSheet(); } break;
+    case "musicDel": if (p.music) { DB.del("blobs", p.music.id).catch(() => {}); delete p.music; if (p.sc && p.sc.music === "mine") p.sc.music = "none"; touch(p); save(p.id); renderSheet(); if (!S.sheet) render(); } break;
     case "exRun": exportVideo(p); break;
     case "exShare": if (S.lastExport) shareFile(S.lastExport.name, S.lastExport.blob); break;
     case "exSave": if (S.lastExport) saveFile(S.lastExport.name, S.lastExport.blob); break;
@@ -3153,6 +3686,23 @@ document.addEventListener("click", e => {
 let bannerT;
 const onInput = e => {
   const el = e.target;
+  if (el.id === "scJson") { S.scJson = el.value; return; }
+  if (el.dataset.sc && el.dataset.id) {
+    const q = cur(); const s = q && (q.scenes || []).find(x => x.id === el.dataset.id); if (!s) return;
+    const k = el.dataset.sc;
+    if (k === "pause") { s.pause = clamp(+el.value || 0, 0, 5); const v = $("#scp-" + s.id); if (v) v.textContent = fmtSec(s.pause); }
+    else s[k] = el.value;
+    if (k === "text") { scSyncScript(q); const w = $("#scw-" + s.id), n = scWordsOf(s.text); if (w) w.textContent = n + " pal. · ≈" + fmtSec(Math.max(1.6, n / SC_WPS)); }
+    const sum = $("#scSum"); if (sum) sum.innerHTML = scSumHTML(q);
+    touch(q); save(q.id, 700); return;
+  }
+  if (el.dataset.scc) {
+    const q = cur(); if (!q) return; const cfg = scCfg(q);
+    cfg[el.dataset.scc] = el.value; touch(q); save(q.id, 700);
+    if (el.tagName === "SELECT" && e.type === "change") render();
+    return;
+  }
+  if (el.dataset.char && el.dataset.id) { const c = (chan().chars || []).find(x => x.id === el.dataset.id); if (c) { c[el.dataset.char] = el.value; save("settings", 800); } return; }
   if (el.dataset.cq !== undefined && S.cq) { const c = S.cq.cues[+el.dataset.cq]; if (c) c.text = el.value; return; }
   if (el.dataset.inc) { S.incForm = S.incForm || { ym: todayISO().slice(0, 7), src: "anuncios", amt: "", note: "" }; S.incForm[el.dataset.inc] = el.value; return; }
   if (el.id === "f-research") { S.rsQ = el.value; return; }
@@ -3240,9 +3790,10 @@ document.addEventListener("input", e => {
   });
 })();
 $("#fileMedia").addEventListener("change", async e => {
-  const fs = [...e.target.files]; e.target.value = ""; const sid = S.shotUp; S.shotUp = null;
+  const fs = [...e.target.files]; e.target.value = ""; const sid = S.shotUp; S.shotUp = null; const scid = S.scUp; S.scUp = null;
   if (!fs.length) return;
-  const p = cur(); const sh = sid && p && (p.shots || []).find(x => x.id === sid);
+  const p = cur();
+  if (scid && p) { await scFiles(p, scid, fs); render(); return; } const sh = sid && p && (p.shots || []).find(x => x.id === sid);
   if (sh) {
     const ids = await addFiles(fs, { origin: shotFuente(sh) === "stock" ? "stock" : shotFuente(sh) === "texto" ? "ia" : "propio" });
     if (ids.length) { linkShotMedia(p, sh, ids); touch(p); save(p.id); toast(ids.length === 1 ? "Toma agregada a tu video" : ids.length + " tomas agregadas a tu video"); }
@@ -3264,7 +3815,7 @@ $("#fileMusic").addEventListener("change", async e => {
     await decodeBuf(f);
     const id = "music-" + uid(); await DB.put("blobs", id, f);
     if (p.music) DB.del("blobs", p.music.id).catch(() => {});
-    p.music = { id, name: f.name.replace(/\.[^.]+$/, "").slice(0, 60) }; touch(p); save(p.id); renderSheet(); toast("Música agregada");
+    p.music = { id, name: f.name.replace(/\.[^.]+$/, "").slice(0, 60) }; if (S.tab === "taller" && S.tsub === "escenas") scCfg(p).music = "mine"; touch(p); save(p.id); renderSheet(); if (!S.sheet) render(); toast("Música agregada");
   } catch (err) { toast("No se pudo leer ese archivo de música."); }
 });
 $("#fileBackup").addEventListener("change", async e => {
