@@ -2794,7 +2794,8 @@ function scGoCard(p) {
 function scListHTML(p) {
   const sc = p.scenes || [], left = sc.filter(s => !scMediaOf(p, s)).length;
   return '<div class="lbl-row"><h3 style="margin:0">Escenas</h3><span><button class="btn sm ghost" data-act="scUpAll">' + ic("up") + 'Subir varias</button><button class="btn sm ghost" data-act="scCopyAll">' + ic("copy") + "Copiar todas</button></span></div>" +
-    (left ? '<button class="btn primary" data-act="scImgAll"' + (S.busy.scImgAll ? " disabled" : "") + ">" + ic("wand") + "Crear con IA las " + left + " imágenes que faltan</button>" + busyUI("scImgAll") : "") +
+    (left ? '<button class="btn primary" data-act="scImgAll"' + (S.busy.scImgAll ? " disabled" : "") + ">" + ic("wand") + "Crear con IA las " + left + " imágenes que faltan</button>" + busyUI("scImgAll") +
+      '<p class="hint">' + (S.status && S.status.img ? "Se crean de a 3 a la vez, en menos de un minuto." : "Con el servicio gratis sin clave hay una pausa de 45 segundos entre imágenes (unos " + Math.max(1, Math.round(left * 46 / 60)) + " min). Con una clave gratis de Pollinations se crean de a 3, sin pausas.") + " Deja la app abierta: si sales, el teléfono la pausa.</p>" : "") +
     '<p class="hint">En cada escena eliges: <b>Crear con IA</b> (la app hace la imagen), <b>Instrucción</b> (la copias para ChatGPT) o <b>Subir mía</b> (tu foto o clip original).</p>' +
     sc.map((s, i) => scSceneCard(p, s, i, sc.length)).join("") +
     '<div class="actions"><button class="btn" data-act="scAdd">' + ic("plus") + "Agregar escena</button></div>";
@@ -2847,19 +2848,40 @@ const scWait = (secs, signal, setLabel, msg) => new Promise(res => {
 });
 async function scImgAll(p) {
   await runBusy("scImgAll", "Creando imágenes", async (signal, setLabel) => {
-    const todo = (p.scenes || []).filter(s => !scMediaOf(p, s)); let n = 0;
-    for (let k = 0; k < todo.length; k++) {
-      if (signal.aborted) break;
-      setLabel("Creando imagen " + (k + 1) + " de " + todo.length);
-      try { await scGenImg(p, todo[k], signal); n++; render(); }
-      catch (e) {
-        if (signal.aborted) break;
-        if (e.status === 429 && !todo[k]._retry) { todo[k]._retry = true; await scWait(46, signal, setLabel, "El servicio gratis pide una pausa. Sigo en"); k--; continue; }
-        toast(e.message || "No pude crear la imagen."); break;
+    const todo = (p.scenes || []).filter(s => !scMediaOf(p, s)), fast = !!(S.status && S.status.img);
+    let n = 0, done = 0, stop = false, wake = null;
+    const lock = async () => { try { if (navigator.wakeLock && document.visibilityState === "visible") wake = await navigator.wakeLock.request("screen"); } catch (e) {} };
+    const onVis = () => { if (document.visibilityState === "visible") lock(); };
+    await lock(); document.addEventListener("visibilitychange", onVis);
+    const tip = " · no salgas de la app";
+    const one = async s => {
+      for (let tries = 0; tries < 3 && !stop && !signal.aborted; tries++) {
+        try { await scGenImg(p, s, signal); n++; render(); return; }
+        catch (e) {
+          if (signal.aborted) return;
+          if (e.status === 429) { await scWait(fast ? 10 : 46, signal, setLabel, "El servicio pide una pausa. Sigo en"); continue; }
+          if (!e.status && tries < 2) { await scWait(3, signal, null, ""); continue; } // se cortó la conexión (por ejemplo, al salir de la app)
+          toast(e.message || "No pude crear la imagen."); stop = true; return;
+        }
       }
-      if (k < todo.length - 1 && !(S.status && S.status.img)) await scWait(46, signal, setLabel, "Imagen " + (k + 1) + " lista. El servicio gratis pide una pausa. Sigo en");
+    };
+    try {
+      if (fast) {
+        let k = 0; const next = () => todo[k++];
+        const worker = async () => { for (let s = next(); s && !stop && !signal.aborted; s = next()) { await one(s); done++; setLabel("Creando imágenes: " + done + " de " + todo.length + tip); } };
+        setLabel("Creando imágenes: 0 de " + todo.length + tip);
+        await Promise.all([worker(), worker(), worker()]);
+      } else {
+        for (let k = 0; k < todo.length && !stop && !signal.aborted; k++) {
+          setLabel("Creando imagen " + (k + 1) + " de " + todo.length + tip);
+          await one(todo[k]);
+          if (k < todo.length - 1 && !stop) await scWait(46, signal, setLabel, "Imagen " + (k + 1) + " lista. El servicio gratis pide una pausa. Sigo en");
+        }
+      }
+    } finally {
+      document.removeEventListener("visibilitychange", onVis);
+      if (wake) wake.release().catch(() => {});
     }
-    todo.forEach(s => { delete s._retry; });
     if (n) toast(n === 1 ? "Imagen creada" : n + " imágenes creadas");
   });
 }
