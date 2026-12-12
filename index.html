@@ -459,7 +459,7 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 
 <script>
 "use strict";
-const APP_VERSION = "2.2.0";
+const APP_VERSION = "2.2.1";
 /* =========================================================
    VidCreator — app instalable (PWA)
    Datos en el teléfono (IndexedDB). IA y voces IA vía /api (Vercel).
@@ -2729,7 +2729,7 @@ function scSceneCard(p, s, i, n) {
   const w = scWordsOf(s.text), busy = !!(S.scImgBusy && S.scImgBusy[s.id]) || !!S.busy.scImgAll;
   return '<div class="card sc" id="sc-' + s.id + '"><div class="lbl-row"><b>Escena ' + (i + 1) + '</b><span><span class="mono muted" id="scw-' + s.id + '">' + w + " pal. · ≈" + fmtSec(Math.max(1.6, w / SC_WPS)) + "</span>" +
     '<button class="btn sm ghost" data-act="scMv" data-id="' + s.id + '" data-dir="-1"' + (i === 0 ? " disabled" : "") + ' aria-label="Subir">↑</button><button class="btn sm ghost" data-act="scMv" data-id="' + s.id + '" data-dir="1"' + (i === n - 1 ? " disabled" : "") + ' aria-label="Bajar">↓</button><button class="btn sm ghost danger" data-act="scDel" data-id="' + s.id + '" aria-label="Quitar escena">✕</button></span></div>' +
-    '<div class="sc-row"><button class="sc-th' + (scCfg(p).fmt === "short" ? " v" : "") + '" data-act="scUpload" data-id="' + s.id + '" aria-label="' + (m ? "Cambiar imagen" : "Subir imagen") + '">' + (S.scImgBusy && S.scImgBusy[s.id] ? '<span class="spin"></span>' : th) + "</button>" +
+    '<div class="sc-row"><button class="sc-th' + (scCfg(p).fmt === "short" ? " v" : "") + '" data-act="' + (m ? "scView" : "scUpload") + '" data-id="' + s.id + '" aria-label="' + (m ? "Ver la imagen en grande" : "Subir imagen") + '">' + (S.scImgBusy && S.scImgBusy[s.id] ? '<span class="spin"></span>' : th) + "</button>" +
     '<textarea rows="3" data-sc="text" data-id="' + s.id + '" placeholder="Lo que se narra en esta escena">' + esc(s.text) + "</textarea></div>" +
     '<div class="sc-acts"><button class="btn sm primary" data-act="scImg" data-id="' + s.id + '"' + (busy ? " disabled" : "") + ">" + (S.scImgBusy && S.scImgBusy[s.id] ? '<span class="spin"></span>Creando' : m ? "Otra con IA" : "Crear con IA") + "</button>" +
     '<button class="btn sm" data-act="scCopy" data-id="' + s.id + '">Instrucción</button>' +
@@ -2794,7 +2794,8 @@ function scGoCard(p) {
 function scListHTML(p) {
   const sc = p.scenes || [], left = sc.filter(s => !scMediaOf(p, s)).length;
   return '<div class="lbl-row"><h3 style="margin:0">Escenas</h3><span><button class="btn sm ghost" data-act="scUpAll">' + ic("up") + 'Subir varias</button><button class="btn sm ghost" data-act="scCopyAll">' + ic("copy") + "Copiar todas</button></span></div>" +
-    (left ? '<button class="btn primary" data-act="scImgAll"' + (S.busy.scImgAll ? " disabled" : "") + ">" + ic("wand") + "Crear con IA las " + left + " imágenes que faltan</button>" + busyUI("scImgAll") : "") +
+    (left ? '<button class="btn primary" data-act="scImgAll"' + (S.busy.scImgAll ? " disabled" : "") + ">" + ic("wand") + "Crear con IA las " + left + " imágenes que faltan</button>" + busyUI("scImgAll") +
+      '<p class="hint">' + (S.status && S.status.img ? "Se crean de a 3 a la vez, en menos de un minuto." : "Con el servicio gratis sin clave hay una pausa de 45 segundos entre imágenes (unos " + Math.max(1, Math.round(left * 46 / 60)) + " min). Con una clave gratis de Pollinations se crean de a 3, sin pausas.") + " Deja la app abierta: si sales, el teléfono la pausa.</p>" : "") +
     '<p class="hint">En cada escena eliges: <b>Crear con IA</b> (la app hace la imagen), <b>Instrucción</b> (la copias para ChatGPT) o <b>Subir mía</b> (tu foto o clip original).</p>' +
     sc.map((s, i) => scSceneCard(p, s, i, sc.length)).join("") +
     '<div class="actions"><button class="btn" data-act="scAdd">' + ic("plus") + "Agregar escena</button></div>";
@@ -2834,7 +2835,7 @@ function scImgPrompt(p, s) {
 async function scGenImg(p, s, signal) {
   const cfg = scCfg(p); if (!cfg.seed) cfg.seed = 1 + Math.floor(Math.random() * 900000);
   const vertical = cfg.fmt === "short", idx = (p.scenes || []).indexOf(s);
-  const r = await api("/api/image", { json: { prompt: scImgPrompt(p, s), width: vertical ? 9 : 16, height: vertical ? 16 : 9, seed: cfg.seed + idx }, signal });
+  const r = await api("/api/image", { json: { prompt: scImgPrompt(p, s), story: (p.title || p.name || "").slice(0, 200), width: vertical ? 9 : 16, height: vertical ? 16 : 9, seed: cfg.seed + idx }, signal });
   const blob = await r.blob();
   if (!/^image\//.test(blob.type || "image/jpeg")) throw new Error("El servicio no devolvió una imagen. Prueba de nuevo.");
   const ext = ((blob.type || "image/jpeg").split("/")[1] || "jpg").replace("jpeg", "jpg");
@@ -2847,24 +2848,57 @@ const scWait = (secs, signal, setLabel, msg) => new Promise(res => {
 });
 async function scImgAll(p) {
   await runBusy("scImgAll", "Creando imágenes", async (signal, setLabel) => {
-    const todo = (p.scenes || []).filter(s => !scMediaOf(p, s)); let n = 0;
-    for (let k = 0; k < todo.length; k++) {
-      if (signal.aborted) break;
-      setLabel("Creando imagen " + (k + 1) + " de " + todo.length);
-      try { await scGenImg(p, todo[k], signal); n++; render(); }
-      catch (e) {
-        if (signal.aborted) break;
-        if (e.status === 429 && !todo[k]._retry) { todo[k]._retry = true; await scWait(46, signal, setLabel, "El servicio gratis pide una pausa. Sigo en"); k--; continue; }
-        toast(e.message || "No pude crear la imagen."); break;
+    const todo = (p.scenes || []).filter(s => !scMediaOf(p, s)), fast = !!(S.status && S.status.img);
+    let n = 0, done = 0, stop = false, wake = null;
+    const lock = async () => { try { if (navigator.wakeLock && document.visibilityState === "visible") wake = await navigator.wakeLock.request("screen"); } catch (e) {} };
+    const onVis = () => { if (document.visibilityState === "visible") lock(); };
+    await lock(); document.addEventListener("visibilitychange", onVis);
+    const tip = " · no salgas de la app";
+    const one = async s => {
+      for (let tries = 0; tries < 3 && !stop && !signal.aborted; tries++) {
+        try { await scGenImg(p, s, signal); n++; render(); return; }
+        catch (e) {
+          if (signal.aborted) return;
+          if (e.status === 429) { await scWait(fast ? 10 : 46, signal, setLabel, "El servicio pide una pausa. Sigo en"); continue; }
+          if (!e.status && tries < 2) { await scWait(3, signal, null, ""); continue; } // se cortó la conexión (por ejemplo, al salir de la app)
+          toast(e.message || "No pude crear la imagen."); stop = true; return;
+        }
       }
-      if (k < todo.length - 1 && !(S.status && S.status.img)) await scWait(46, signal, setLabel, "Imagen " + (k + 1) + " lista. El servicio gratis pide una pausa. Sigo en");
+    };
+    try {
+      if (fast) {
+        let k = 0; const next = () => todo[k++];
+        const worker = async () => { for (let s = next(); s && !stop && !signal.aborted; s = next()) { await one(s); done++; setLabel("Creando imágenes: " + done + " de " + todo.length + tip); } };
+        setLabel("Creando imágenes: 0 de " + todo.length + tip);
+        await Promise.all([worker(), worker(), worker()]);
+      } else {
+        for (let k = 0; k < todo.length && !stop && !signal.aborted; k++) {
+          setLabel("Creando imagen " + (k + 1) + " de " + todo.length + tip);
+          await one(todo[k]);
+          if (k < todo.length - 1 && !stop) await scWait(46, signal, setLabel, "Imagen " + (k + 1) + " lista. El servicio gratis pide una pausa. Sigo en");
+        }
+      }
+    } finally {
+      document.removeEventListener("visibilitychange", onVis);
+      if (wake) wake.release().catch(() => {});
     }
-    todo.forEach(s => { delete s._retry; });
     if (n) toast(n === 1 ? "Imagen creada" : n + " imágenes creadas");
   });
 }
 function scSheet(p) {
   const s = S.sheet;
+  if (s.type === "scview") {
+    const sc = p.scenes || [], i = sc.findIndex(x => x.id === s.id), sc0 = sc[i];
+    if (!sc0) return '<div class="panel-h"><h3>Escena</h3><button class="icon" data-act="closeSheet" aria-label="Cerrar">' + ic("x") + "</button></div>";
+    const m = scMediaOf(p, sc0), b = m && (S.media[p.id] || {})[m.id], busy = !!(S.scImgBusy && S.scImgBusy[sc0.id]) || !!S.busy.scImgAll;
+    const big = !m ? '<div class="empty"><p>Esta escena todavía no tiene imagen.</p></div>' : busy && S.scImgBusy && S.scImgBusy[sc0.id] ? '<div class="empty"><span class="spin"></span><p>Creando la imagen…</p></div>'
+      : m.kind === "image" && b ? '<img src="' + b.url + '" alt="Imagen de la escena ' + (i + 1) + '" style="width:100%;max-height:62vh;object-fit:contain;border-radius:14px;background:#000">'
+      : b ? '<video src="' + b.url + '" controls playsinline style="width:100%;max-height:62vh;border-radius:14px;background:#000"></video>' : '<div class="empty"><p>Cargando…</p></div>';
+    return '<div class="panel-h"><h3>Escena ' + (i + 1) + " de " + sc.length + '</h3><button class="icon" data-act="closeSheet" aria-label="Cerrar">' + ic("x") + "</button></div>" + big +
+      '<p class="hint">' + esc(sc0.text || "") + "</p>" +
+      '<div class="sc-acts"><button class="btn sm primary" data-act="scImg" data-id="' + sc0.id + '"' + (busy ? " disabled" : "") + ">" + (m ? "Otra con IA" : "Crear con IA") + '</button><button class="btn sm" data-act="scCopy" data-id="' + sc0.id + '">Instrucción</button><button class="btn sm" data-act="scUpload" data-id="' + sc0.id + '">Subir mía</button></div>' +
+      '<div class="actions" style="justify-content:space-between"><button class="btn ghost" data-act="scViewGo" data-dir="-1"' + (i <= 0 ? " disabled" : "") + '>‹ Anterior</button><button class="btn ghost" data-act="scViewGo" data-dir="1"' + (i >= sc.length - 1 ? " disabled" : "") + ">Siguiente ›</button></div>";
+  }
   if (s.type === "scjson") {
     return '<div class="panel-h"><h3>Pegar guion JSON</h3><button class="icon" data-act="closeSheet" aria-label="Cerrar">' + ic("x") + "</button></div>" +
       '<p class="hint">Pega el guion completo, con las llaves { } incluidas. Sirve el formato de Dcrypto Studio y la respuesta de ChatGPT o Claude.</p>' +
@@ -2925,14 +2959,16 @@ async function scAct(name, el, p) {
     case "charAdd": { const c = chan(); c.chars = c.chars || []; const n = { id: uid(), name: "", desc: "" }; c.chars.push(n); S.scChars = true; save("settings"); render(); const f = document.querySelector('[data-char="name"][data-id="' + n.id + '"]'); if (f) f.focus(); return true; }
     case "charDel": { const c = chan(); c.chars = (c.chars || []).filter(x => x.id !== d.id); S.scChars = true; save("settings"); render(); return true; }
     case "scPvOpen": S.sheet = { type: "scpv" }; renderSheet(); scFirstFrame(p); return true;
+    case "scView": S.sheet = { type: "scview", id: d.id }; renderSheet(); return true;
+    case "scViewGo": { const i = sc.findIndex(x => S.sheet && x.id === S.sheet.id), j = i + (+d.dir); if (sc[j]) { S.sheet = { type: "scview", id: sc[j].id }; renderSheet(); } return true; }
     case "scPvPlay": scPreview(p); return true;
     case "scRun": scExport(p); return true;
     case "scImg": {
       const s = find(d.id); if (!s) return true; S.scImgBusy = S.scImgBusy || {}; if (S.scImgBusy[s.id] || S.busy.scImgAll) return true;
-      S.scImgBusy[s.id] = true; render();
+      S.scImgBusy[s.id] = true; render(); if (S.sheet && S.sheet.type === "scview") renderSheet();
       try { await scGenImg(p, s); toast("Imagen lista"); }
       catch (e) { toast(e.status === 429 ? (e.message || "Espera un momento y vuelve a tocar.") : e.status === 404 ? "Esta versión de la app aún no tiene el servicio de imágenes." : (e.message || "No pude crear la imagen.")); }
-      finally { delete S.scImgBusy[s.id]; render(); }
+      finally { delete S.scImgBusy[s.id]; render(); if (S.sheet && S.sheet.type === "scview") renderSheet(); }
       return true;
     }
     case "scImgAll": scImgAll(p); return true;
@@ -3043,7 +3079,7 @@ function renderSheet() {
       '<div class="actions"><button class="btn primary" data-act="pvPlay">' + ic(playing ? "pause" : "play") + (playing ? "Pausa" : "Reproducir") + '</button><button class="btn" data-act="pvSrt">' + ic("dl") + 'Subtítulos .srt</button></div><button class="btn" data-act="cqOpen">' + ic("wave") + "Revisar y corregir subtítulos</button>" +
       '<p class="hint">' + (pv.imgs.length ? pv.imgs.length + " fotos repartidas a lo largo de la narración. " : "Sube fotos o videos en “Fotos y tomas” para verlos aquí. ") + "Revisa el ritmo y los subtítulos antes de exportar.</p>" +
       exportCard(p);
-  } else if (s.type === "scjson" || s.type === "scpv") {
+  } else if (s.type === "scjson" || s.type === "scpv" || s.type === "scview") {
     inner = scSheet(p);
   } else if (s.type === "slide") {
     const sl = S.slide; if (!sl) { S.sheet = null; el.hidden = true; return; }
