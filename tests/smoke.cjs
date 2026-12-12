@@ -55,6 +55,11 @@ const dom = new JSDOM(html, {
       }
       if (url.includes("subscribersGained,subscribersLost")) return ok({ columnHeaders: [{ name: "subscribersGained" }, { name: "subscribersLost" }], rows: [[90, 10]] });
       if (url.includes("elapsedVideoTimeRatio")) return ok({ columnHeaders: [{ name: "elapsedVideoTimeRatio" }, { name: "audienceWatchRatio" }], rows: retRows });
+      if (url.includes("/api/image")) {
+        w.__imgCalls = (w.__imgCalls || 0) + 1; w.__imgLast = JSON.parse(opts.body || "{}");
+        if (w.__img429) return { ok: false, status: 429, json: async () => ({ error: "El servicio gratis pide esperar 45 segundos entre imágenes." }) };
+        return { ok: true, status: 200, blob: async () => new w.Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }), json: async () => ({}) };
+      }
       const key = Object.keys(yt).find(k => url.includes(k));
       if (url.includes("googleapis.com") && key) return ok(yt[key]);
       return { ok: false, status: 404, json: async () => ({}) };
@@ -105,6 +110,38 @@ const check = (label, cond) => results.push([label, !!cond]);
   click('[data-act="chanOpen"]'); await wait(20); click('[data-act="chanPick"][data-id="main"]'); await wait(30);
   click('[data-act="homeView"][data-v="tablero"]'); await wait(30);
   check("volver al canal principal", shown("Video plan 1"));
+
+  // modo simple: un solo camino Guion → Escenas → Voz y video
+  check("simple: el inicio tiene un solo botón para crear", shown("Nuevo video") && !shown("Video por escenas (pegar guion)"));
+  click('[data-act="new"]'); await wait(40);
+  check("simple: 3 pasos", shown("Guion") && shown("Escenas") && shown("Voz y video") && !shown("Material") && !shown("Empaque"));
+  check("simple: empieza en el guion", shown("1. Tu guion") && shown("Pegar guion JSON") && shown("Usar un guion que ya escribí"));
+  click('[data-act="scPaste"]'); await wait(20);
+  type("#scJson", JSON.stringify({ titulo: "300 contra un imperio", titulo_miniatura: "300 CONTRA UN IMPERIO", formato: "largo", estilo_visual: "cinematográfico", escenas: [
+    { texto: "Año 480 antes de Cristo. Jerjes avanza hacia Grecia.", prompt: "Jerjes en su trono dorado mirando un ejército", pausa: 0.5 },
+    { texto: "Leónidas espera en las Termópilas.", prompt: "Leónidas frente a sus guerreros", pausa: 0.4 },
+    { texto: "¿Tú te habrías quedado?", prompt: "Silueta de un guerrero al atardecer", pausa: 0.3 }] }));
+  click('[data-act="scApply"]'); await wait(40);
+  check("simple: al pegar pasa a Escenas", w.eval("S.tab") === "sesc" && doc.querySelectorAll(".card.sc").length === 3);
+  check("simple: cada escena con Crear con IA, Instrucción y Subir mía", doc.querySelectorAll('.sc-acts [data-act="scImg"]').length === 3 && doc.querySelectorAll('.sc-acts [data-act="scCopy"]').length === 3 && doc.querySelectorAll('.sc-acts [data-act="scUpload"]').length === 3);
+  w.eval(`chan().chars = [{ id: "c2", name: "Leónidas", desc: "barba canosa, casco con cresta roja" }]`);
+  const sid0 = w.eval("cur().scenes[1].id");
+  click('[data-act="scImg"][data-id="' + sid0 + '"]'); await wait(120);
+  check("simple: Crear con IA pone la imagen en la escena", !!w.eval("cur().scenes[1].mediaId") && w.__imgLast.width === 16 && w.__imgLast.prompt.includes("cresta roja") && w.__imgLast.prompt.includes("Sin texto"));
+  w.__img429 = true; const imgBefore = w.__imgCalls;
+  click('[data-act="scImg"][data-id="' + w.eval("cur().scenes[0].id") + '"]'); await wait(80);
+  check("simple: si el servicio pide pausa, avisa sin romperse", w.__imgCalls === imgBefore + 1 && !w.eval("cur().scenes[0].mediaId") && doc.querySelector("#toast").textContent.includes("pide esperar"));
+  w.__img429 = false; w.eval("S.status = Object.assign({}, S.status || {}, { img: true }); render()"); await wait(20);
+  check("simple: botón para crear las que faltan", shown("Crear con IA las 2 imágenes que faltan"));
+  click('[data-act="scImgAll"]'); await wait(250);
+  check("simple: crear todas con IA", w.eval("cur().scenes.every(s => s.mediaId)") && !shown("imágenes que faltan"));
+  tab("svideo"); await wait(30);
+  check("simple: Voz y video tiene voz, música y crear", shown("Mi voz") && shown("Voz IA") && shown("Narración y música del video") && shown("Crear video"));
+  click('[data-act="menu"]'); await wait(20);
+  check("simple: opción para ver todas las herramientas", shown("Ver todas las herramientas"));
+  click('[data-act="fullMode"]'); await wait(30);
+  check("modo completo: vuelven los 5 pasos", shown("Material") && shown("Empaque") && shown("Por escenas"));
+  w.eval('act("home",{dataset:{}})'); await wait(30);
 
   [...doc.querySelectorAll('[data-act="open"]')].find(c => c.textContent.includes("Ejemplo")).dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(40);
@@ -461,7 +498,7 @@ const check = (label, cond) => results.push([label, !!cond]);
   w.navigator.clipboard = { writeText: async v => { w.__bk = v; } };
   click('[data-act="settings"]'); await wait(30);
   click('[data-act="copyBackup"]'); await wait(30);
-  check("ajustes: botón para buscar actualización", !!doc.querySelector('[data-act="updNow"]') && shown("VidCreator 2.1.1"));
+  check("ajustes: botón para buscar actualización", !!doc.querySelector('[data-act="updNow"]') && shown("VidCreator 2.2.0"));
   check("respaldo por texto: copia el JSON", !!w.__bk && JSON.parse(w.__bk).app === "vidcreator");
   const bk = doc.querySelector("#f-bk"); bk.value = "esto no es un respaldo"; click('[data-act="pasteBackup"]'); await wait(30);
   check("respaldo por texto: avisa si el texto no sirve", doc.querySelector("#toast").textContent.includes("no es un respaldo"));

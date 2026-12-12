@@ -322,7 +322,7 @@ input[type=date]{width:100%;background:var(--surface);border:1px solid var(--lin
 .shot .x{border:0;background:transparent;color:var(--muted);padding:2px 4px}
 .shot.done span{color:var(--muted);text-decoration:line-through}
 /* borrador */
-.sc-row{display:flex;gap:10px;align-items:flex-start}.sc-row textarea{flex:1;min-width:0}
+.sc-row{display:flex;gap:10px;align-items:flex-start}.sc-acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}.sc-acts .btn{padding-left:4px;padding-right:4px;font-size:13px;white-space:nowrap;justify-content:center}.sc-row textarea{flex:1;min-width:0}
 .sc-th{width:96px;height:54px;border-radius:10px;overflow:hidden;border:1px dashed var(--line);padding:0;background:var(--surface);flex:none;display:grid;place-items:center;cursor:pointer}.sc-th.v{width:54px;height:96px}.sc-th img{width:100%;height:100%;object-fit:cover}
 .pv-stage{position:relative;aspect-ratio:16/9;background:#000;border-radius:14px;overflow:hidden;max-width:100%}
 .pv-stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;animation:kb 7s ease-out both}
@@ -459,7 +459,7 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 
 <script>
 "use strict";
-const APP_VERSION = "2.1.1";
+const APP_VERSION = "2.2.0";
 /* =========================================================
    VidCreator — app instalable (PWA)
    Datos en el teléfono (IndexedDB). IA y voces IA vía /api (Vercel).
@@ -1647,7 +1647,7 @@ function viewHome() {
     '<section class="stack">' +
     '<div class="hero"><div class="avatar">' + esc((ch.name || "V").trim().charAt(0).toUpperCase()) + '</div><div class="hero-t"><button class="chanbtn" data-act="chanOpen">' + esc(ch.name) + ' <span class="muted">▾</span></button><span class="hint">' + (channels().length > 1 ? channels().length + " canales · " : "") + real.length + (real.length === 1 ? " video" : " videos") + " en la app</span></div></div>" +
     (hv === "tablero" ? goalCard + '<div class="tiles"><div class="tile"><b>' + ideas + "</b><span>Ideas</span></div><div class=\"tile\"><b>" + inProd + "</b><span>En producción</span></div><div class=\"tile\"><b>" + pubs + "</b><span>Publicados</span></div></div>" + todayCard(list) +
-      '<button class="btn primary big" data-act="new">' + ic("plus") + "Nuevo video</button>" + '<button class="btn big" data-act="newScenes">' + ic("film") + "Video por escenas (pegar guion)</button>" : '<h2 class="page-t">' + titles[hv] + "</h2>") + body + "</section>";
+      '<button class="btn primary big" data-act="new">' + ic("plus") + "Nuevo video</button>" + (isSimple() ? "" : '<button class="btn big" data-act="newScenes">' + ic("film") + "Video por escenas (pegar guion)</button>") : '<h2 class="page-t">' + titles[hv] + "</h2>") + body + "</section>";
 }
 
 function homeBoard(list) {
@@ -1822,15 +1822,18 @@ function tabTallerW(p, a) {
   return '<div class="subseg">' + segBar("tsub", sub, [["armar", "Armar"], ["escenas", "Por escenas"], ["shorts", "Shorts"]]) + "</div>" + (sub === "shorts" ? tabShorts(p, a) : sub === "escenas" ? tabEscenas(p) : tabTaller(p, a));
 }
 function stepNav() {
-  const i = TABS.findIndex(t => t[0] === S.tab); const prev = TABS[i - 1], next = TABS[i + 1];
+  const T = curTabs(), i = T.findIndex(t => t[0] === S.tab); if (i < 0) return ""; const prev = T[i - 1], next = T[i + 1];
   return '<div class="stepnav">' + (prev ? '<button class="btn ghost" data-act="tab" data-t="' + prev[0] + '">← ' + prev[1] + "</button>" : "<span></span>") +
     (next ? '<button class="btn primary" data-act="tab" data-t="' + next[0] + '">Siguiente: ' + next[1] + " →</button>" : "") + "</div>";
 }
 function viewProject(p) {
   normTab();
-  const a = analyze(p); const done = stepDone(p, a);
-  const tabs = TABS.map(([k, l], i) => '<button class="tab' + (S.tab === k ? " on" : "") + (done[k] ? " ok" : "") + '" data-act="tab" data-t="' + k + '"><span class="tn">' + (done[k] ? ic("check") : i + 1) + "</span>" + l + "</button>").join("");
-  const body = ({ guion: tabGuionW, voz: tabVoz, media: tabMedia, empaque: tabEmpaqueW, taller: tabTallerW }[S.tab] || tabGuionW)(p, a);
+  const a = analyze(p), simple = isSimple();
+  if (simple && !SIMPLE_TABS.some(t => t[0] === S.tab) && !(S.tab === "guion" && S.gsub === "orig")) S.tab = (p.scenes || []).length ? "sesc" : "sguion";
+  const done = simple ? simpleDone(p) : stepDone(p, a);
+  const tabs = curTabs().map(([k, l], i) => '<button class="tab' + (S.tab === k ? " on" : "") + (done[k] ? " ok" : "") + '" data-act="tab" data-t="' + k + '"><span class="tn">' + (done[k] ? ic("check") : i + 1) + "</span>" + l + "</button>").join("");
+  const body = simple && S.tab === "guion" ? '<section class="stack"><button class="btn ghost" data-act="tab" data-t="sguion">← Volver al guion</button></section>' + tabOrig(p, a)
+    : ({ guion: tabGuionW, voz: tabVoz, media: tabMedia, empaque: tabEmpaqueW, taller: tabTallerW, sguion: tabSGuion, sesc: tabSEsc, svideo: tabSVideo }[S.tab] || tabGuionW)(p, a);
   return '<header class="top"><button class="icon" data-act="home" aria-label="Volver">' + ic("back") + "</button>" +
     '<input class="pname" id="f-name" data-field="name" value="' + esc(p.name) + '" aria-label="Nombre del video">' +
     '<button class="icon" data-act="menu" aria-label="Más opciones">' + ic("more") + "</button></header>" +
@@ -2723,16 +2726,18 @@ function scSumHTML(p) {
 function scSceneCard(p, s, i, n) {
   const m = scMediaOf(p, s), b = m && (S.media[p.id] || {})[m.id];
   const th = m ? (m.kind === "image" && b ? '<img src="' + b.url + '" alt="">' : m.thumb ? '<img src="' + m.thumb + '" alt="">' : ic("video")) : '<span class="muted" style="font-size:11px;padding:4px;text-align:center">Sin imagen</span>';
-  const w = scWordsOf(s.text);
+  const w = scWordsOf(s.text), busy = !!(S.scImgBusy && S.scImgBusy[s.id]) || !!S.busy.scImgAll;
   return '<div class="card sc" id="sc-' + s.id + '"><div class="lbl-row"><b>Escena ' + (i + 1) + '</b><span><span class="mono muted" id="scw-' + s.id + '">' + w + " pal. · ≈" + fmtSec(Math.max(1.6, w / SC_WPS)) + "</span>" +
     '<button class="btn sm ghost" data-act="scMv" data-id="' + s.id + '" data-dir="-1"' + (i === 0 ? " disabled" : "") + ' aria-label="Subir">↑</button><button class="btn sm ghost" data-act="scMv" data-id="' + s.id + '" data-dir="1"' + (i === n - 1 ? " disabled" : "") + ' aria-label="Bajar">↓</button><button class="btn sm ghost danger" data-act="scDel" data-id="' + s.id + '" aria-label="Quitar escena">✕</button></span></div>' +
-    '<div class="sc-row"><button class="sc-th' + (scCfg(p).fmt === "short" ? " v" : "") + '" data-act="scUpload" data-id="' + s.id + '" aria-label="' + (m ? "Cambiar imagen" : "Subir imagen") + '">' + th + "</button>" +
+    '<div class="sc-row"><button class="sc-th' + (scCfg(p).fmt === "short" ? " v" : "") + '" data-act="scUpload" data-id="' + s.id + '" aria-label="' + (m ? "Cambiar imagen" : "Subir imagen") + '">' + (S.scImgBusy && S.scImgBusy[s.id] ? '<span class="spin"></span>' : th) + "</button>" +
     '<textarea rows="3" data-sc="text" data-id="' + s.id + '" placeholder="Lo que se narra en esta escena">' + esc(s.text) + "</textarea></div>" +
-    '<details class="shotd"' + (S.scOpen === s.id ? " open" : "") + '><summary>Imagen y pausa</summary>' +
-    '<label class="field"><span>Qué se ve (para pedir la imagen)</span><textarea rows="2" data-sc="prompt" data-id="' + s.id + '" placeholder="Ej: una silla antigua en un pasillo oscuro, luz de linterna">' + esc(s.prompt) + "</textarea></label>" +
-    '<div class="actions"><button class="btn" data-act="scCopy" data-id="' + s.id + '">' + ic("copy") + 'Copiar instrucción</button><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">' + ic("ext") + "Abrir ChatGPT</a></div>" +
-    '<div class="actions"><button class="btn primary" data-act="scUpload" data-id="' + s.id + '">' + ic("up") + (m ? "Cambiar imagen o clip" : "Subir imagen o clip") + "</button>" + (m ? '<button class="btn ghost danger" data-act="scUnlink" data-id="' + s.id + '">Quitar de la escena</button>' : "") + "</div>" +
+    '<div class="sc-acts"><button class="btn sm primary" data-act="scImg" data-id="' + s.id + '"' + (busy ? " disabled" : "") + ">" + (S.scImgBusy && S.scImgBusy[s.id] ? '<span class="spin"></span>Creando' : m ? "Otra con IA" : "Crear con IA") + "</button>" +
+    '<button class="btn sm" data-act="scCopy" data-id="' + s.id + '">Instrucción</button>' +
+    '<button class="btn sm" data-act="scUpload" data-id="' + s.id + '">Subir mía</button></div>' +
+    '<details class="shotd"' + (S.scOpen === s.id ? " open" : "") + '><summary>Qué se ve y pausa</summary>' +
+    '<label class="field"><span>Qué se ve en la imagen</span><textarea rows="2" data-sc="prompt" data-id="' + s.id + '" placeholder="Ej: una silla antigua en un pasillo oscuro, luz de linterna">' + esc(s.prompt) + "</textarea></label>" +
     '<label class="slider"><span>Pausa al final</span><input type="range" min="0" max="3" step="0.1" data-sc="pause" data-id="' + s.id + '" value="' + (+s.pause || 0) + '"><span class="mono" id="scp-' + s.id + '">' + fmtSec(+s.pause || 0) + "</span></label>" +
+    '<div class="actions"><a class="btn sm ghost" href="https://chatgpt.com/" target="_blank" rel="noopener">' + ic("ext") + "Abrir ChatGPT</a>" + (m ? '<button class="btn sm ghost danger" data-act="scUnlink" data-id="' + s.id + '">Quitar imagen</button>' : "") + "</div>" +
     "</details></div>";
 }
 function scCharsCard() {
@@ -2743,18 +2748,22 @@ function scCharsCard() {
       '<textarea rows="2" data-char="desc" data-id="' + c.id + '" placeholder="Cómo es: edad, pelo, ropa, rasgos. Ej: niño de 8 años, pelo castaño oscuro, polo azul marino">' + esc(c.desc) + "</textarea></div>").join("") +
     '<div class="actions"><button class="btn" data-act="charAdd">' + ic("plus") + "Agregar personaje</button></div></details>";
 }
-function tabEscenas(p) {
+function scStartCard(p) {
   const cfg = scCfg(p), sc = p.scenes || [];
-  const start = '<div class="card"><h3>Arma tu video por escenas</h3>' +
-    '<p class="hint">Cada escena tiene su texto y su imagen. Pega el guion en JSON (el formato de Dcrypto Studio sirve tal cual), pídeselo a la IA o divide el guión que ya escribiste.</p>' +
-    '<label class="field"><span>Tema del video (para pedirlo a la IA)</span><input type="text" data-field="topic" value="' + esc(p.topic) + '" placeholder="Ej: La silla maldita de la casa de mi abuela"></label>' +
+  return '<div class="card"><h3>' + (sc.length ? "Cambiar el guion" : "1. Tu guion") + "</h3>" +
+    (sc.length ? "" : '<p class="hint">El video se arma por escenas: cada una con su texto y su imagen. Elige cómo traer el guion.</p>') +
     '<div class="seg" style="width:100%"><button style="flex:1" data-act="scSet" data-k="fmt" data-v="short" class="' + (cfg.fmt === "short" ? "on" : "") + '">Short vertical 9:16</button><button style="flex:1" data-act="scSet" data-k="fmt" data-v="largo" class="' + (cfg.fmt !== "short" ? "on" : "") + '">Horizontal 16:9</button></div>' +
-    '<div class="actions"><button class="btn primary" data-act="scPaste">' + ic("copy") + 'Pegar guion JSON</button><button class="btn" data-act="scGen"' + (S.busy.scGen ? " disabled" : "") + ">" + ic("wand") + "Pedir guion a la IA</button>" +
-    ((p.script || "").trim() ? '<button class="btn" data-act="scFromScript">Dividir mi guión</button>' : "") + "</div>" + busyUI("scGen") +
-    "</div>";
-  if (!sc.length) return '<section class="stack">' + start + scCharsCard() + "</section>";
-  const takes = (p.takes || []).filter(t => S.takes[t.id]), tk = scTake(p);
-  const look = '<div class="card"><h3>Cómo se ve</h3>' +
+    '<div class="actions"><button class="btn primary" data-act="scPaste">' + ic("copy") + "Pegar guion JSON</button></div>" +
+    '<details class="shotd"' + (S.scWrite ? " open" : "") + '><summary>Pedírselo a la IA</summary>' +
+    '<label class="field"><span>Tema del video</span><input type="text" data-field="topic" value="' + esc(p.topic) + '" placeholder="Ej: La batalla de las Termópilas"></label>' +
+    '<button class="btn" data-act="scGen"' + (S.busy.scGen ? " disabled" : "") + ">" + ic("wand") + "Escribir el guion con IA</button>" + busyUI("scGen") + "</details>" +
+    '<details class="shotd"><summary>Usar un guion que ya escribí</summary>' +
+    '<textarea rows="6" data-field="script" placeholder="Pega aquí tu guion en texto normal. Cada párrafo será una escena.">' + esc(p.script) + "</textarea>" +
+    '<button class="btn" data-act="scFromScript">Dividir en escenas</button><p class="hint">Después escribe en cada escena qué se ve, o usa “Crear con IA”, que toma la frase narrada.</p></details></div>';
+}
+function scLookCard(p) {
+  const cfg = scCfg(p);
+  return '<div class="card"><h3>Cómo se ve</h3>' +
     '<div class="seg" style="width:100%"><button style="flex:1" data-act="scSet" data-k="fmt" data-v="short" class="' + (cfg.fmt === "short" ? "on" : "") + '">Short 9:16</button><button style="flex:1" data-act="scSet" data-k="fmt" data-v="largo" class="' + (cfg.fmt !== "short" ? "on" : "") + '">Horizontal 16:9</button></div>' +
     '<label class="field"><span>Estilo de las imágenes</span><select data-scc="style">' + Object.entries(SC_STYLES).map(([k, v]) => '<option value="' + k + '"' + (cfg.style === k ? " selected" : "") + ">" + v.n + "</option>").join("") + (cfg.styleTxt ? '<option value="custom"' + (cfg.style === "custom" ? " selected" : "") + ">Del guion: " + esc(cfg.styleTxt.slice(0, 40)) + "</option>" : "") + "</select></label>" +
     '<label class="field"><span>Subtítulos</span><select data-scc="subs"><option value="palabra"' + (cfg.subs === "palabra" ? " selected" : "") + '>Grandes, palabra por palabra</option><option value="frase"' + (cfg.subs === "frase" ? " selected" : "") + '>Por frase</option><option value="no"' + (cfg.subs === "no" ? " selected" : "") + ">Sin subtítulos</option></select></label>" +
@@ -2763,25 +2772,96 @@ function tabEscenas(p) {
     (cfg.cover ? '<input type="text" data-scc="coverText" value="' + esc(cfg.coverText) + '" placeholder="' + esc(scCoverText(p)) + '">' : "") +
     '<button class="toggle' + (cfg.end ? " on" : "") + '" data-act="scSet" data-k="end" data-v="' + (cfg.end ? "0" : "1") + '"><span class="sw-t"></span><span>Cierre al final</span></button>' +
     (cfg.end ? '<input type="text" data-scc="endText" value="' + esc(cfg.endText) + '" placeholder="Suscríbete para ver la siguiente">' : "") + "</div>";
-  const sound = '<div class="card"><h3>Voz y música</h3>' +
+}
+function scSoundCard(p) {
+  const cfg = scCfg(p), takes = (p.takes || []).filter(t => S.takes[t.id]), tk = scTake(p);
+  return '<div class="card"><h3>Narración y música del video</h3>' +
     '<div class="field"><span>Narración</span><div class="chips scrollx">' + takes.map(t => '<button class="chipbtn' + (tk && t.id === tk.id ? " on" : "") + '" data-act="scSet" data-k="takeId" data-v="' + t.id + '">' + esc(t.name) + "</button>").join("") +
     '<button class="chipbtn' + (!tk ? " on" : "") + '" data-act="scSet" data-k="takeId" data-v="none">Sin voz</button></div></div>' +
-    (tk ? '<p class="hint">Cada escena sigue a la voz: la app busca las pausas de la narración para cambiar de imagen en el momento justo.</p>'
-      : '<p class="hint">Sin voz, cada escena dura lo que toma leerla y los subtítulos cuentan la historia. ' + (p.scLinked ? "El texto de las escenas ya está en la pestaña Voz para grabarlo o generarlo con voz IA." : "") + ' <button class="btn sm ghost" data-act="tab" data-t="voz">Ir a Voz</button></p>') +
+    (tk ? '<p class="hint">Cada imagen cambia en las pausas de la narración.</p>' : '<p class="hint">Sin voz, cada escena dura lo que toma leerla y los subtítulos cuentan la historia.</p>') +
     '<label class="field"><span>Música</span><select data-scc="music">' + Object.entries(SC_MOODS).filter(([k]) => k !== "mine" || p.music).map(([k, v]) => '<option value="' + k + '"' + (cfg.music === k ? " selected" : "") + ">" + v + (k === "mine" ? ": " + esc(p.music.name) : "") + "</option>").join("") + "</select></label>" +
     (cfg.music !== "none" ? '<label class="slider"><span>Volumen</span><input type="range" id="ex-mv" data-ex="musicVol" min="5" max="100" value="' + (p.musicVol ?? 40) + '"><span class="mono" id="ex-mvv">' + (p.musicVol ?? 40) + "%</span></label>" : "") +
     (p.music ? "" : '<button class="btn sm ghost" data-act="musicAdd">' + ic("up") + "Usar una canción mía</button>") +
-    '<p class="hint">Tensión, Misterio, Neutro y Alegre se generan en el teléfono: no tienen derechos de autor. ' + (tk ? "La música baja sola cuando hablas." : "") + "</p></div>";
-  const list = '<div class="lbl-row"><h3 style="margin:0">Escenas</h3><span><button class="btn sm ghost" data-act="scUpAll">' + ic("up") + 'Subir varias</button><button class="btn sm ghost" data-act="scCopyAll">' + ic("copy") + "Copiar todas</button></span></div>" +
-    '<p class="hint">Toca el cuadro de una escena para ponerle imagen. Con “Subir varias” eliges muchas imágenes de una vez y se reparten en orden en las escenas que no tienen.</p>' +
-    sc.map((s, i) => scSceneCard(p, s, i, sc.length)).join("") +
-    '<div class="actions"><button class="btn" data-act="scAdd">' + ic("plus") + 'Agregar escena</button><button class="btn ghost" data-act="scPaste">Reemplazar con otro JSON</button></div>';
+    '<p class="hint">Tensión, Misterio, Neutro y Alegre se crean en el teléfono, sin derechos de autor.</p></div>';
+}
+function scGoCard(p) {
   const out = S.scOut && S.scOut.pid === p.id ? S.scOut : null;
-  const go = '<div class="card"><h3>Crear el video</h3>' +
+  return '<div class="card"><h3>Crear el video</h3>' +
     '<div class="actions"><button class="btn" data-act="scPvOpen">' + ic("play") + 'Vista previa</button><button class="btn primary" data-act="scRun"' + (S.busy.scExport ? " disabled" : "") + ">" + ic("video") + "Crear video</button></div>" + busyUI("scExport") +
     (out ? '<div class="actions"><button class="btn primary" data-act="scShare">' + ic("share") + 'Compartir</button><button class="btn" data-act="scSave">' + ic("dl") + "Descargar ." + out.ext + "</button></div>" : "") +
     '<p class="hint">Se crea en el teléfono en tiempo real: tarda lo mismo que dura el video. Deja la pantalla encendida y la app abierta.</p></div>';
-  return '<section class="stack"><div class="card" id="scSum">' + scSumHTML(p) + "</div>" + look + sound + scCharsCard() + list + go + "</section>";
+}
+function scListHTML(p) {
+  const sc = p.scenes || [], left = sc.filter(s => !scMediaOf(p, s)).length;
+  return '<div class="lbl-row"><h3 style="margin:0">Escenas</h3><span><button class="btn sm ghost" data-act="scUpAll">' + ic("up") + 'Subir varias</button><button class="btn sm ghost" data-act="scCopyAll">' + ic("copy") + "Copiar todas</button></span></div>" +
+    (left ? '<button class="btn primary" data-act="scImgAll"' + (S.busy.scImgAll ? " disabled" : "") + ">" + ic("wand") + "Crear con IA las " + left + " imágenes que faltan</button>" + busyUI("scImgAll") : "") +
+    '<p class="hint">En cada escena eliges: <b>Crear con IA</b> (la app hace la imagen), <b>Instrucción</b> (la copias para ChatGPT) o <b>Subir mía</b> (tu foto o clip original).</p>' +
+    sc.map((s, i) => scSceneCard(p, s, i, sc.length)).join("") +
+    '<div class="actions"><button class="btn" data-act="scAdd">' + ic("plus") + "Agregar escena</button></div>";
+}
+function tabEscenas(p) {
+  const sc = p.scenes || [];
+  if (!sc.length) return '<section class="stack">' + scStartCard(p) + scCharsCard() + "</section>";
+  return '<section class="stack"><div class="card" id="scSum">' + scSumHTML(p) + "</div>" + scLookCard(p) + scSoundCard(p) + scCharsCard() + scListHTML(p) + scGoCard(p) + "</section>";
+}
+/* ---------- modo simple: Guion → Escenas → Voz y video ---------- */
+const SIMPLE_TABS = [["sguion", "Guion"], ["sesc", "Escenas"], ["svideo", "Voz y video"]];
+const isSimple = () => settings().fullMode !== true;
+const curTabs = () => isSimple() ? SIMPLE_TABS : TABS;
+function tabSGuion(p) {
+  const sc = p.scenes || [];
+  return '<section class="stack">' + (sc.length ? '<div class="card" id="scSum">' + scSumHTML(p) + '<div class="actions"><button class="btn primary" data-act="tab" data-t="sesc">Ver las ' + sc.length + " escenas →</button></div></div>" : "") +
+    scStartCard(p) + scCharsCard() + "</section>";
+}
+function tabSEsc(p) {
+  const sc = p.scenes || [];
+  if (!sc.length) return '<section class="stack"><div class="empty"><p>Aún no hay escenas. Primero trae tu guion.</p><button class="btn primary" data-act="tab" data-t="sguion">Ir a Guion</button></div></section>';
+  return '<section class="stack"><div class="card" id="scSum">' + scSumHTML(p) + "</div>" + scLookCard(p) + scListHTML(p) + "</section>";
+}
+function tabSVideo(p) {
+  return tabVoz(p) + '<section class="stack" style="margin-top:14px">' + scSoundCard(p) + scGoCard(p) + "</section>";
+}
+function simpleDone(p) {
+  const sc = p.scenes || [];
+  return { sguion: sc.length > 0, sesc: sc.length > 0 && sc.every(s => scMediaOf(p, s)), svideo: !!(S.scOut && S.scOut.pid === p.id) || ["editado", "publicado"].includes(stageOf(p)) };
+}
+/* imágenes creadas por la app (Pollinations, a través de /api/image) */
+function scImgPrompt(p, s) {
+  const cfg = scCfg(p), st = cfg.style === "custom" ? cfg.styleTxt : (SC_STYLES[cfg.style] || SC_STYLES.cine).p;
+  const chars = scCharsIn(s).map(c => c.name.trim() + ": " + c.desc.trim()).join(". ");
+  return [(s.prompt || s.text || "").trim(), chars, st, "Sin texto, letras ni marcas de agua"].filter(Boolean).join(". ").replace(/\s+/g, " ").slice(0, 900);
+}
+async function scGenImg(p, s, signal) {
+  const cfg = scCfg(p); if (!cfg.seed) cfg.seed = 1 + Math.floor(Math.random() * 900000);
+  const vertical = cfg.fmt === "short", idx = (p.scenes || []).indexOf(s);
+  const r = await api("/api/image", { json: { prompt: scImgPrompt(p, s), width: vertical ? 9 : 16, height: vertical ? 16 : 9, seed: cfg.seed + idx }, signal });
+  const blob = await r.blob();
+  if (!/^image\//.test(blob.type || "image/jpeg")) throw new Error("El servicio no devolvió una imagen. Prueba de nuevo.");
+  const ext = ((blob.type || "image/jpeg").split("/")[1] || "jpg").replace("jpeg", "jpg");
+  const ids = await addFiles([new File([blob], "escena-" + (idx + 1) + "-ia." + ext, { type: blob.type || "image/jpeg", lastModified: Date.now() })], { origin: "ia" });
+  if (!ids[0]) throw new Error("No pude guardar la imagen.");
+  s.mediaId = ids[0]; touch(p); save(p.id);
+}
+const scWait = (secs, signal, setLabel, msg) => new Promise(res => {
+  let left = secs; const t = setInterval(() => { left--; if (setLabel) setLabel(msg + " " + left + " s"); if (left <= 0 || (signal && signal.aborted)) { clearInterval(t); res(); } }, 1000);
+});
+async function scImgAll(p) {
+  await runBusy("scImgAll", "Creando imágenes", async (signal, setLabel) => {
+    const todo = (p.scenes || []).filter(s => !scMediaOf(p, s)); let n = 0;
+    for (let k = 0; k < todo.length; k++) {
+      if (signal.aborted) break;
+      setLabel("Creando imagen " + (k + 1) + " de " + todo.length);
+      try { await scGenImg(p, todo[k], signal); n++; render(); }
+      catch (e) {
+        if (signal.aborted) break;
+        if (e.status === 429 && !todo[k]._retry) { todo[k]._retry = true; await scWait(46, signal, setLabel, "El servicio gratis pide una pausa. Sigo en"); k--; continue; }
+        toast(e.message || "No pude crear la imagen."); break;
+      }
+      if (k < todo.length - 1 && !(S.status && S.status.img)) await scWait(46, signal, setLabel, "Imagen " + (k + 1) + " lista. El servicio gratis pide una pausa. Sigo en");
+    }
+    todo.forEach(s => { delete s._retry; });
+    if (n) toast(n === 1 ? "Imagen creada" : n + " imágenes creadas");
+  });
 }
 function scSheet(p) {
   const s = S.sheet;
@@ -2819,19 +2899,20 @@ async function scAct(name, el, p) {
       if (!txt) { toast("Pega primero el guion."); return true; }
       let r; try { r = parseScenesJSON(txt); } catch (e) { toast(e.code === "no_scenes" ? "El JSON no trae escenas. Revisa que tenga la lista \"escenas\"." : "No pude leer ese texto. Copia el JSON completo, con las llaves { }."); return true; }
       if (sc.length && !confirm("Esto reemplaza las " + sc.length + " escenas actuales. ¿Seguir?")) return true;
-      applyScenes(p, r); S.scJson = ""; S.sheet = null; renderSheet(); render(); toast(r.scenes.length + " escenas creadas"); return true;
+      applyScenes(p, r); S.scJson = ""; S.sheet = null; renderSheet(); if (isSimple()) S.tab = "sesc"; render(); window.scrollTo(0, 0); toast(r.scenes.length + " escenas creadas"); return true;
     }
     case "scGen": {
       if (!(p.topic || "").trim()) { toast("Escribe primero el tema del video."); return true; }
       if (sc.length && !confirm("Esto reemplaza las " + sc.length + " escenas actuales. ¿Seguir?")) return true;
       const j = await askJSON("scGen", "Escribiendo el guion por escenas", promptEscenas(p));
       if (!j) return true;
-      try { applyScenes(p, parseScenesJSON(j)); render(); toast("Guion listo: revisa cada escena"); } catch (e) { toast("La respuesta no trajo escenas. Toca de nuevo."); }
+      try { applyScenes(p, parseScenesJSON(j)); if (isSimple()) S.tab = "sesc"; render(); window.scrollTo(0, 0); toast("Guion listo: revisa cada escena"); } catch (e) { toast("La respuesta no trajo escenas. Toca de nuevo."); }
       return true;
     }
     case "scFromScript": {
       if (sc.length && !confirm("Esto reemplaza las " + sc.length + " escenas actuales. ¿Seguir?")) return true;
-      p.scenes = scenesFromScript(p.script); p.scLinked = false; touch(p); save(p.id); render(); toast(p.scenes.length + " escenas creadas desde tu guión"); return true;
+      if (!cleanSpeech(p.script || "").trim()) { toast("Pega primero tu guion en el cuadro."); return true; }
+      p.scenes = scenesFromScript(p.script); p.scLinked = false; bumpStage(p, "guion"); touch(p); save(p.id); if (isSimple()) S.tab = "sesc"; render(); window.scrollTo(0, 0); toast(p.scenes.length + " escenas creadas desde tu guión"); return true;
     }
     case "scAdd": { const s = { id: uid(), text: "", prompt: "", pause: 0.2, calidad: "", mediaId: "" }; sc.push(s); touch(p); save(p.id); render(); const ta = document.querySelector('[data-sc="text"][data-id="' + s.id + '"]'); if (ta) { if (ta.scrollIntoView) ta.scrollIntoView({ block: "center" }); ta.focus(); } return true; }
     case "scDel": { const i = sc.findIndex(x => x.id === d.id); if (i < 0) return true; if ((sc[i].text || "").trim() && !confirm("¿Quitar la escena " + (i + 1) + "?")) return true; sc.splice(i, 1); scSyncScript(p); touch(p); save(p.id); render(); return true; }
@@ -2846,11 +2927,20 @@ async function scAct(name, el, p) {
     case "scPvOpen": S.sheet = { type: "scpv" }; renderSheet(); scFirstFrame(p); return true;
     case "scPvPlay": scPreview(p); return true;
     case "scRun": scExport(p); return true;
+    case "scImg": {
+      const s = find(d.id); if (!s) return true; S.scImgBusy = S.scImgBusy || {}; if (S.scImgBusy[s.id] || S.busy.scImgAll) return true;
+      S.scImgBusy[s.id] = true; render();
+      try { await scGenImg(p, s); toast("Imagen lista"); }
+      catch (e) { toast(e.status === 429 ? (e.message || "Espera un momento y vuelve a tocar.") : e.status === 404 ? "Esta versión de la app aún no tiene el servicio de imágenes." : (e.message || "No pude crear la imagen.")); }
+      finally { delete S.scImgBusy[s.id]; render(); }
+      return true;
+    }
+    case "scImgAll": scImgAll(p); return true;
     case "scShare": if (S.scOut) shareFile(S.scOut.name, S.scOut.blob); return true;
     case "scSave": if (S.scOut) saveFile(S.scOut.name, S.scOut.blob); return true;
     case "newScenes": {
       const id = uid(); S.docs[id] = newProject({ name: "Video por escenas", sc: { fmt: "short" } }); save(id, 100);
-      S.pid = id; S.view = "project"; S.tab = "taller"; S.tsub = "escenas"; S.scJson = ""; S.sheet = { type: "scjson" }; render(); window.scrollTo(0, 0); return true;
+      S.pid = id; S.view = "project"; if (isSimple()) S.tab = "sguion"; else { S.tab = "taller"; S.tsub = "escenas"; } S.scJson = ""; S.sheet = { type: "scjson" }; render(); window.scrollTo(0, 0); return true;
     }
   }
   return false;
@@ -2966,7 +3056,7 @@ function renderSheet() {
       '<div class="actions"><button class="btn ghost" data-act="slideDl">' + ic("dl") + 'Descargar imagen</button><button class="btn ghost" data-act="imgPrompt" data-id="' + sl.shotId + '">' + ic("copy") + "Pedir una mejor a ChatGPT</button></div>" +
       '<p class="hint">Se guarda como material tuyo. Agregarla a tu video la deja en el orden de la lista de tomas. En Miniatura puedes cambiarle el fondo y el diseño.</p>';
   } else if (s.type === "menu") {
-    inner = '<div class="panel-h"><h3>' + esc(p.name) + "</h3>" + close + '</div><div class="menu-list"><button class="btn" data-act="dup">' + ic("copy") + 'Duplicar video</button><button class="btn danger" data-act="askDel">' + ic("x") + "Eliminar video</button></div>";
+    inner = '<div class="panel-h"><h3>' + esc(p.name) + "</h3>" + close + '</div><div class="menu-list"><button class="btn" data-act="fullMode">' + ic("frame") + (isSimple() ? "Ver todas las herramientas" : "Volver al modo simple") + '</button><button class="btn" data-act="dup">' + ic("copy") + 'Duplicar video</button><button class="btn danger" data-act="askDel">' + ic("x") + "Eliminar video</button></div>";
   } else if (s.type === "confirmDel") {
     inner = '<div class="panel-h"><h3>¿Eliminar “' + esc(p.name) + '”?</h3></div><p class="muted">Se borran el guión, los audios, las fotos guardadas y los textos. No se puede deshacer.</p>' +
       '<div class="actions"><button class="btn ghost" data-act="closeSheet">Cancelar</button><button class="btn primary" style="background:var(--bad);color:#fff" data-act="del">Eliminar</button></div>';
@@ -3112,6 +3202,7 @@ const FIRST_SHOTS = [{"seccion": "GANCHO", "fuente": "texto", "toma": "Texto gra
 /* ---------- acciones ---------- */
 async function act(name, el) {
   const p = cur(); const d = el.dataset;
+  if (name === "fullMode") { const st = settings(); st.fullMode = isSimple(); save("settings"); S.sheet = null; renderSheet(); S.tab = st.fullMode ? ((p && (p.scenes || []).length) ? "taller" : "guion") : "sguion"; if (st.fullMode && p && (p.scenes || []).length) S.tsub = "escenas"; render(); window.scrollTo(0, 0); return; }
   if ((/^sc[A-Z]/.test(name) || name === "charAdd" || name === "charDel" || name === "newScenes") && (p || name === "newScenes") && await scAct(name, el, p)) return;
   switch (name) {
     case "loadFirst": {
@@ -3123,8 +3214,8 @@ async function act(name, el) {
       touch(p); save(p.id); render(); toast("Guión y lista de tomas cargados. Completa los [AÑADE]"); break;
     }
     case "new": {
-      const id = uid(); S.docs[id] = newProject(); save(id, 100);
-      S.pid = id; S.view = "project"; S.tab = "guion"; render(); window.scrollTo(0, 0);
+      const id = uid(); S.docs[id] = newProject(isSimple() ? { sc: { fmt: "short" } } : {}); save(id, 100);
+      S.pid = id; S.view = "project"; S.tab = isSimple() ? "sguion" : "guion"; render(); window.scrollTo(0, 0);
       const ta = $("#f-script"); if (ta) ta.focus(); break;
     }
     case "open": S.pid = d.id; S.view = "project"; S.tab = "guion"; render(); window.scrollTo(0, 0); break;
