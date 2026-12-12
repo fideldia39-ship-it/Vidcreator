@@ -246,7 +246,8 @@ mark{background:color-mix(in srgb,var(--warn) 30%,transparent);color:var(--fg);b
 @keyframes pulse{50%{box-shadow:0 0 0 10px color-mix(in srgb,var(--rec) 20%,transparent)}}
 @media (prefers-reduced-motion:reduce){.recb.on{animation:none}}
 .timer{font-family:var(--f-mono);font-size:28px;text-align:center;font-variant-numeric:tabular-nums}
-.vlist{display:grid;gap:8px;max-height:320px;overflow:auto}
+.vlist{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;max-height:360px;overflow:auto}
+.vopt>.btn{flex:none}
 .vopt{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);text-align:left;width:100%}
 .vopt.on{border-color:var(--accent)}
 .vopt .vn{flex:1;min-width:0}
@@ -458,7 +459,7 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 
 <script>
 "use strict";
-const APP_VERSION = "2.1.0";
+const APP_VERSION = "2.1.1";
 /* =========================================================
    VidCreator — app instalable (PWA)
    Datos en el teléfono (IndexedDB). IA y voces IA vía /api (Vercel).
@@ -1524,6 +1525,26 @@ async function loadVoices() {
     S.voices = j.voices || [];
   });
 }
+function vTrySample(p) {
+  const t = cleanSpeech((p && p.script) || "").replace(/\s+/g, " ").trim();
+  if (t.length < 20) return "Hola, esta es una prueba de voz para mi canal. ¿Te gusta cómo suena?";
+  const ss = t.match(/[^.!?]+[.!?]*/g) || [t]; let out = "";
+  for (const x of ss) { if (out && (out + " " + x.trim()).length > 170) break; out = out ? out + " " + x.trim() : x.trim(); }
+  return out.slice(0, 200);
+}
+async function vTry(p, id, el) {
+  const text = vTrySample(p), k = id + "|" + text;
+  S.vtry = S.vtry || {};
+  if (!S.vtry[k]) {
+    if (el.dataset.busy) return;
+    el.dataset.busy = "1"; const html = el.innerHTML; el.innerHTML = '<span class="spin"></span>';
+    try { const r = await api("/api/tts", { json: { voiceId: id, text } }); S.vtry[k] = URL.createObjectURL(await r.blob()); }
+    catch (e) { toast(e.message || "No se pudo probar la voz."); }
+    finally { delete el.dataset.busy; el.innerHTML = html; }
+    if (!S.vtry[k]) return;
+  }
+  listAudio.src = S.vtry[k]; listAudio.play().catch(() => {});
+}
 async function genTTS(p) {
   const st = settings();
   if (!st.voiceId) { toast("Elige una voz primero."); return; }
@@ -1903,7 +1924,7 @@ function tabVoz(p) {
     const voices = S.voices;
     const vlist = voices ? '<div class="vlist">' + (st.clone ? '<button class="vopt' + (st.voiceId === st.clone.id ? " on" : "") + '" data-act="pickVoice" data-id="' + st.clone.id + '" data-name="Mi voz (clonada)"><span class="dot ok"></span><span class="vn"><b>Mi voz (clonada)</b><span>Tu propia voz</span></span></button>' : "") +
       voices.filter(v => !st.clone || v.id !== st.clone.id).map(v => '<button class="vopt' + (st.voiceId === v.id ? " on" : "") + '" data-act="pickVoice" data-id="' + esc(v.id) + '" data-name="' + esc(v.name) + '"><span class="dot ' + (st.voiceId === v.id ? "ok" : "none") + '"></span><span class="vn"><b>' + esc(v.name) + "</b><span>" + esc([v.labels.gender, v.labels.accent, v.labels.age, v.category].filter(Boolean).join(" · ")) + "</span></span>" +
-        (v.preview ? '<span class="btn sm ghost" data-act="vprev" data-url="' + esc(v.preview) + '">' + ic("play") + "</span>" : "") + "</button>").join("") + "</div>"
+        '<span class="btn sm" data-act="vtry" data-id="' + esc(v.id) + '" aria-label="Probar en español">' + ic("play") + "Probar</span></button>").join("") + "</div>" + '<p class="hint">“Probar” lee en español la primera frase de tu guión con esa voz. Cada prueba gasta muy pocos créditos de ElevenLabs y se guarda para volver a escucharla gratis.</p>'
       : '<button class="btn" data-act="loadVoices"' + (S.busy.voices ? " disabled" : "") + ">Ver voces disponibles</button>";
     body = '<div class="card"><h3>1. Elige la voz</h3>' + (st.voiceName ? '<p class="hint">Elegida: <b>' + esc(st.voiceName) + "</b></p>" : "") + vlist + busyUI("voices") + "</div>" +
       '<div class="card"><h3>2. Qué narrar</h3><div class="chips"><button class="chipbtn' + (S.ttsPart === "all" ? " on" : "") + '" data-act="ttsPart" data-v="all">Todo el guión</button>' +
@@ -3582,6 +3603,7 @@ async function act(name, el) {
     case "loadVoices": loadVoices(); break;
     case "pickVoice": { const s = settings(); s.voiceId = d.id; s.voiceName = d.name; save("settings"); render(); break; }
     case "vprev": listAudio.src = d.url; listAudio.play().catch(() => {}); break;
+    case "vtry": vTry(p, d.id, el); break;
     case "ttsPart": S.ttsPart = d.v; render(); break;
     case "genTTS": genTTS(p); break;
     case "consent": S.cloneConsent = !S.cloneConsent; el.classList.toggle("on", S.cloneConsent); break;

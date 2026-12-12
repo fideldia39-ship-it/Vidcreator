@@ -452,11 +452,16 @@ const check = (label, cond) => results.push([label, !!cond]);
   const lastId = w.eval("cur().scenes[3].id"); click('[data-act="scDel"][data-id="' + lastId + '"]'); await wait(30);
   check("escenas: quitar escena vacía sin preguntar", doc.querySelectorAll(".card.sc").length === 3);
 
+  // probar voces en español
+  check("voces: frase de prueba sale del guión", w.eval("vTrySample({ script: 'Nadie en mi familia se sienta en esa silla. Mi abuela dice que la silla elige a quién llamar. Anoche la encontré.' })").startsWith("Nadie en mi familia") && w.eval("vTrySample({ script: '' })").includes("prueba de voz"));
+  w.eval('S.voices = [{ id: "abc123XYZ", name: "Roger - Laid-Back, Casual, Resonant", labels: { gender: "male" }, category: "premade", preview: "" }]; S.voiceMode = "ia"; S.tab = "voz"; S.sheet = null; render()'); await wait(30);
+  check("voces: cada voz tiene botón Probar", !!doc.querySelector('[data-act="vtry"][data-id="abc123XYZ"]') && shown("Probar"));
+
   // respaldo como texto
   w.navigator.clipboard = { writeText: async v => { w.__bk = v; } };
   click('[data-act="settings"]'); await wait(30);
   click('[data-act="copyBackup"]'); await wait(30);
-  check("ajustes: botón para buscar actualización", !!doc.querySelector('[data-act="updNow"]') && shown("VidCreator 2.1.0"));
+  check("ajustes: botón para buscar actualización", !!doc.querySelector('[data-act="updNow"]') && shown("VidCreator 2.1.1"));
   check("respaldo por texto: copia el JSON", !!w.__bk && JSON.parse(w.__bk).app === "vidcreator");
   const bk = doc.querySelector("#f-bk"); bk.value = "esto no es un respaldo"; click('[data-act="pasteBackup"]'); await wait(30);
   check("respaldo por texto: avisa si el texto no sirve", doc.querySelector("#toast").textContent.includes("no es un respaldo"));
