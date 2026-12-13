@@ -459,7 +459,7 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 
 <script>
 "use strict";
-const APP_VERSION = "2.2.1";
+const APP_VERSION = "2.2.2";
 /* =========================================================
    VidCreator — app instalable (PWA)
    Datos en el teléfono (IndexedDB). IA y voces IA vía /api (Vercel).
@@ -2347,14 +2347,14 @@ function exportCard(p) {
 
 /* ---------- video por escenas (guion en JSON, una imagen por escena, subtítulos grandes) ---------- */
 const SC_STYLES = {
-  cine: { n: "Cinematográfico", p: "Fotografía cinematográfica realista, luz dramática, profundidad de campo, colores ricos y grano de película sutil.", g: ["#101826", "#2a3a52"] },
-  terror: { n: "Terror o misterio", p: "Atmósfera oscura y de suspenso, luz tenue y fría, sombras profundas, neblina, sensación inquietante. Sin sangre ni violencia explícita.", g: ["#07080c", "#2b1418"] },
-  ilustra: { n: "Ilustración digital", p: "Ilustración digital detallada, pinceladas suaves, colores vibrantes y composición clara.", g: ["#1b1f3a", "#3d2f6b"] },
-  anime: { n: "Estilo anime", p: "Estilo anime japonés original, líneas limpias, colores brillantes y fondos detallados. Personajes propios, no copies personajes existentes.", g: ["#1d2b4f", "#5a2d5e"] },
-  anim3d: { n: "Animación 3D", p: "Render 3D estilizado de película animada familiar, personajes de ojos grandes y expresivos, iluminación suave y cálida. Personajes propios, no copies personajes existentes.", g: ["#14324a", "#3a6a7a"] },
-  acuarela: { n: "Acuarela de cuento", p: "Ilustración en acuarela de libro infantil, textura de papel y colores suaves.", g: ["#2e3a2f", "#6b5a3a"] },
-  real: { n: "Foto realista", p: "Fotografía realista y natural, como tomada con una buena cámara, con luz natural y colores reales.", g: ["#0f1a14", "#2c4a3a"] },
-  doc: { n: "Documental o histórico", p: "Foto documental antigua, tonos sepia o desaturados y textura de época.", g: ["#1e1912", "#4a3c28"] }
+  cine: { n: "Cinematográfico", p: "Fotografía cinematográfica realista, luz dramática, profundidad de campo, colores ricos y grano de película sutil.", e: "cinematic realistic photography, dramatic lighting, shallow depth of field, rich colors, subtle film grain", g: ["#101826", "#2a3a52"] },
+  terror: { n: "Terror o misterio", p: "Atmósfera oscura y de suspenso, luz tenue y fría, sombras profundas, neblina, sensación inquietante. Sin sangre ni violencia explícita.", e: "dark suspenseful atmosphere, dim cold light, deep shadows, fog, eerie mood, no gore", g: ["#07080c", "#2b1418"] },
+  ilustra: { n: "Ilustración digital", p: "Ilustración digital detallada, pinceladas suaves, colores vibrantes y composición clara.", e: "detailed digital illustration, soft brushwork, vibrant colors, clear composition", g: ["#1b1f3a", "#3d2f6b"] },
+  anime: { n: "Estilo anime", p: "Estilo anime japonés original, líneas limpias, colores brillantes y fondos detallados. Personajes propios, no copies personajes existentes.", e: "original anime style, clean lines, bright colors, detailed backgrounds", g: ["#1d2b4f", "#5a2d5e"] },
+  anim3d: { n: "Animación 3D", p: "Render 3D estilizado de película animada familiar, personajes de ojos grandes y expresivos, iluminación suave y cálida. Personajes propios, no copies personajes existentes.", e: "stylized 3D animated film render, big expressive eyes, soft warm lighting", g: ["#14324a", "#3a6a7a"] },
+  acuarela: { n: "Acuarela de cuento", p: "Ilustración en acuarela de libro infantil, textura de papel y colores suaves.", e: "watercolor children's book illustration, paper texture, soft colors", g: ["#2e3a2f", "#6b5a3a"] },
+  real: { n: "Foto realista", p: "Fotografía realista y natural, como tomada con una buena cámara, con luz natural y colores reales.", e: "natural realistic photo, natural light, true colors", g: ["#0f1a14", "#2c4a3a"] },
+  doc: { n: "Documental o histórico", p: "Foto documental antigua, tonos sepia o desaturados y textura de época.", e: "old documentary photo, sepia or desaturated tones, period texture", g: ["#1e1912", "#4a3c28"] }
 };
 const SC_MOODS = { none: "Sin música", tension: "Tensión", misterio: "Misterio", neutro: "Neutro", alegre: "Alegre", mine: "Mi música" };
 const SC_WPS = 2.5; // palabras por segundo de una narración tranquila en español
@@ -2432,9 +2432,9 @@ function promptEscenas(p) {
     ctx(p) + styleBlock() + "\n\n" +
     "Reglas:\n- Divídelo en " + (short ? "6 a 10" : "12 a 25") + " escenas. Cada escena tiene 1 o 2 frases de narración y la descripción de UNA imagen que la acompaña.\n" +
     "- La primera frase es un gancho fuerte que obliga a seguir mirando. El cierre invita a comentar o a ver la siguiente parte.\n" +
-    "- La descripción de la imagen es concreta: quién aparece, qué hace, dónde, el plano y la luz. Sin texto ni letras dentro de la imagen.\n" +
-    "- Si hay personajes que se repiten, descríbelos siempre con los mismos rasgos y ropa.\n- No inventes datos falsos ni cifras que no puedas respaldar.\n\n" +
-    'Formato JSON exacto: {"slug": "nombre-corto-sin-tildes", "titulo": "título del video, máximo 70 caracteres", "titulo_miniatura": "máximo 4 palabras", "formato": "' + (short ? "short" : "largo") + '", "idioma": "es", "estilo_visual": "uno de: cinematográfico, terror, ilustración, anime, animación 3D, acuarela, foto realista, documental", "portada": true, "subtitulos": "palabra", "escenas": [{"texto": "narración de la escena", "prompt": "descripción de la imagen", "calidad": "alta", "pausa": 0.3}]}';
+    "- La narración (texto) va en español. La descripción de la imagen (prompt) va EN INGLÉS, porque el generador de imágenes entiende mejor el inglés: concreta, con quién aparece, cómo se ve, qué hace, dónde, la época, el plano y la luz. Sin texto ni letras dentro de la imagen.\n" +
+    "- En el prompt no uses nombres propios de personas: describe cómo se ven (por ejemplo, no \"Leónidas\" sino \"Spartan king, grey beard, bronze helmet with red crest\"). Si un personaje se repite, descríbelo siempre con los mismos rasgos y ropa.\n- No inventes datos falsos ni cifras que no puedas respaldar.\n\n" +
+    'Formato JSON exacto: {"slug": "nombre-corto-sin-tildes", "titulo": "título del video, máximo 70 caracteres", "titulo_miniatura": "máximo 4 palabras", "formato": "' + (short ? "short" : "largo") + '", "idioma": "es", "estilo_visual": "uno de: cinematográfico, terror, ilustración, anime, animación 3D, acuarela, foto realista, documental", "portada": true, "subtitulos": "palabra", "escenas": [{"texto": "narración de la escena en español", "prompt": "image description in English", "calidad": "alta", "pausa": 0.3}]}';
 }
 function scCharsIn(s) {
   const txt = norm((s.prompt || "") + " " + (s.text || ""));
@@ -2743,7 +2743,7 @@ function scSceneCard(p, s, i, n) {
 function scCharsCard() {
   const cs = chan().chars || [];
   return '<details class="card"' + (S.scChars ? " open" : "") + '><summary><b>Personajes del canal</b> <span class="muted">(' + cs.length + ")</span></summary>" +
-    '<p class="hint">Describe una vez a cada personaje que se repite. Cuando su nombre aparece en una escena, la instrucción para ChatGPT incluye su descripción, para que se vea igual en todas las imágenes.</p>' +
+    '<p class="hint">Describe una vez a cada personaje que se repite. Cuando su nombre aparece en una escena, la instrucción incluye su descripción, para que se vea igual en todas las imágenes. Para “Crear con IA”, escribe la descripción en inglés: el generador la entiende mucho mejor.</p>' +
     cs.map(c => '<div class="stack" style="gap:6px;margin-top:10px"><div class="row"><input type="text" data-char="name" data-id="' + c.id + '" value="' + esc(c.name) + '" placeholder="Nombre. Ej: Mateo"><button class="btn sm ghost danger" data-act="charDel" data-id="' + c.id + '" aria-label="Quitar personaje">✕</button></div>' +
       '<textarea rows="2" data-char="desc" data-id="' + c.id + '" placeholder="Cómo es: edad, pelo, ropa, rasgos. Ej: niño de 8 años, pelo castaño oscuro, polo azul marino">' + esc(c.desc) + "</textarea></div>").join("") +
     '<div class="actions"><button class="btn" data-act="charAdd">' + ic("plus") + "Agregar personaje</button></div></details>";
@@ -2828,9 +2828,9 @@ function simpleDone(p) {
 }
 /* imágenes creadas por la app (Pollinations, a través de /api/image) */
 function scImgPrompt(p, s) {
-  const cfg = scCfg(p), st = cfg.style === "custom" ? cfg.styleTxt : (SC_STYLES[cfg.style] || SC_STYLES.cine).p;
+  const cfg = scCfg(p), st = cfg.style === "custom" ? cfg.styleTxt : (SC_STYLES[cfg.style] || SC_STYLES.cine).e;
   const chars = scCharsIn(s).map(c => c.name.trim() + ": " + c.desc.trim()).join(". ");
-  return [(s.prompt || s.text || "").trim(), chars, st, "Sin texto, letras ni marcas de agua"].filter(Boolean).join(". ").replace(/\s+/g, " ").slice(0, 900);
+  return [(s.prompt || s.text || "").trim(), chars, st, "no text, no letters, no watermark"].filter(Boolean).join(". ").replace(/\s+/g, " ").slice(0, 900);
 }
 async function scGenImg(p, s, signal) {
   const cfg = scCfg(p); if (!cfg.seed) cfg.seed = 1 + Math.floor(Math.random() * 900000);
