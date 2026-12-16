@@ -108,6 +108,7 @@ button{cursor:pointer}
 .tabs::-webkit-scrollbar{display:none}
 .tab{flex:none;display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-weight:600;font-size:14px;color:var(--muted)}
 .tab.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+@media (max-width:480px){.tabs{gap:4px}.tab{padding:8px 10px;gap:5px;font-size:13px}}
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
 .dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}.dot.none{background:var(--line)}
 
@@ -459,7 +460,7 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 
 <script>
 "use strict";
-const APP_VERSION = "2.2.2";
+const APP_VERSION = "2.3.0";
 /* =========================================================
    VidCreator — app instalable (PWA)
    Datos en el teléfono (IndexedDB). IA y voces IA vía /api (Vercel).
@@ -1602,7 +1603,7 @@ function render() {
   if (S.view === "project" && !p) S.view = "home";
   app.innerHTML = S.view === "settings" ? viewSettings() : S.view === "project" ? viewProject(p) : viewHome();
   if (onMini()) drawThumb();
-  if (S.view === "project" && p) ensureBlobs(p);
+  if (S.view === "project" && p) { ensureBlobs(p); const tb = app.querySelector(".tabs"), on = tb && tb.querySelector(".tab.on"); if (on && tb.scrollWidth > tb.clientWidth) tb.scrollLeft = Math.max(0, on.offsetLeft - (tb.clientWidth - on.offsetWidth) / 2); }
   if (!S.sheet || S.sheet.type !== "rec") renderSheet();
   renderNav();
 }
@@ -1647,7 +1648,7 @@ function viewHome() {
     '<section class="stack">' +
     '<div class="hero"><div class="avatar">' + esc((ch.name || "V").trim().charAt(0).toUpperCase()) + '</div><div class="hero-t"><button class="chanbtn" data-act="chanOpen">' + esc(ch.name) + ' <span class="muted">▾</span></button><span class="hint">' + (channels().length > 1 ? channels().length + " canales · " : "") + real.length + (real.length === 1 ? " video" : " videos") + " en la app</span></div></div>" +
     (hv === "tablero" ? goalCard + '<div class="tiles"><div class="tile"><b>' + ideas + "</b><span>Ideas</span></div><div class=\"tile\"><b>" + inProd + "</b><span>En producción</span></div><div class=\"tile\"><b>" + pubs + "</b><span>Publicados</span></div></div>" + todayCard(list) +
-      '<button class="btn primary big" data-act="new">' + ic("plus") + "Nuevo video</button>" + (isSimple() ? "" : '<button class="btn big" data-act="newScenes">' + ic("film") + "Video por escenas (pegar guion)</button>") : '<h2 class="page-t">' + titles[hv] + "</h2>") + body + "</section>";
+      '<button class="btn primary big" data-act="newChoose">' + ic("plus") + "Nuevo video</button>" : '<h2 class="page-t">' + titles[hv] + "</h2>") + body + "</section>";
 }
 
 function homeBoard(list) {
@@ -1828,9 +1829,9 @@ function stepNav() {
 }
 function viewProject(p) {
   normTab();
-  const a = analyze(p), simple = isSimple();
+  const a = analyze(p), simple = isSimple(p);
   if (simple && !SIMPLE_TABS.some(t => t[0] === S.tab) && !(S.tab === "guion" && S.gsub === "orig")) S.tab = (p.scenes || []).length ? "sesc" : "sguion";
-  const done = simple ? simpleDone(p) : stepDone(p, a);
+  const done = simple ? Object.assign(simpleDone(p), { empaque: !!stepDone(p, a).empaque }) : stepDone(p, a);
   const tabs = curTabs().map(([k, l], i) => '<button class="tab' + (S.tab === k ? " on" : "") + (done[k] ? " ok" : "") + '" data-act="tab" data-t="' + k + '"><span class="tn">' + (done[k] ? ic("check") : i + 1) + "</span>" + l + "</button>").join("");
   const body = simple && S.tab === "guion" ? '<section class="stack"><button class="btn ghost" data-act="tab" data-t="sguion">← Volver al guion</button></section>' + tabOrig(p, a)
     : ({ guion: tabGuionW, voz: tabVoz, media: tabMedia, empaque: tabEmpaqueW, taller: tabTallerW, sguion: tabSGuion, sesc: tabSEsc, svideo: tabSVideo }[S.tab] || tabGuionW)(p, a);
@@ -2109,9 +2110,9 @@ function tabTaller(p, a) {
         '<span class="tl-t"><b>' + esc(it.name) + '</b><br><span class="muted">' + (sh ? esc(sh.seccion) + " · " : "") + ({ propio: "Propio", stock: "Stock", ia: "IA" })[it.origin] + (per ? " · ≈" + Math.round(per) + " s" : "") + "</span></span>" +
         '<span class="tl-b"><button class="btn sm ghost" data-act="mvMedia" data-mid="' + it.id + '" data-dir="-1"' + (i === 0 ? " disabled" : "") + ' aria-label="Subir">↑</button><button class="btn sm ghost" data-act="mvMedia" data-mid="' + it.id + '" data-dir="1"' + (i === m.length - 1 ? " disabled" : "") + ' aria-label="Bajar">↓</button><button class="btn sm ghost danger" data-act="tlRm" data-mid="' + it.id + '" aria-label="Quitar">✕</button></span></div>';
     }).join("") + (per ? '<p class="hint">Con tu narración de ' + fmtDur(tk.dur) + ", cada imagen o clip dura unos " + Math.round(per) + " segundos. Se reparten solos en este orden.</p>" : '<p class="hint">Graba tu voz y verás cuánto dura cada imagen. Se reparten solas en este orden.</p>')
-      : '<p class="hint">Todavía no hay imágenes ni videos. Súbelos desde “Fotos y tomas”.</p>') + "</div>";
+      : '<p class="hint">Todavía no hay imágenes ni videos. Súbelos desde “Material”.</p>') + "</div>";
   const go = '<div class="card"><h3>Armar el video</h3>' +
-    (ready === items.length ? '<p class="hint"><b>Todo reunido.</b> Mira el borrador, revisa el ritmo y exporta.</p>' : '<p class="hint">Aún te falta ' + (items.length - ready) + " cosa(s). Puedes ver el borrador igual, pero mejor completa todo antes de exportar.</p>") +
+    (ready === items.length ? '<p class="hint"><b>Todo reunido.</b> Mira el borrador, revisa el ritmo y exporta.</p>' : '<p class="hint">Aún te falta ' + (items.length - ready) + (items.length - ready === 1 ? " cosa." : " cosas.") + " Puedes ver el borrador igual, pero mejor completa todo antes de exportar.</p>") +
     (takes.length ? '<button class="btn primary big" data-act="pvOpen">' + ic("play") + "Ver borrador y exportar el video</button>" : '<button class="btn primary big" data-act="tab" data-t="voz">' + ic("mic") + "Primero graba tu voz</button>") +
     '<p class="hint">El video se crea en tu aparato y se descarga ahí, listo para subirlo a YouTube.</p></div>';
   return '<section class="stack">' + check + tl + go + "</section>";
@@ -2806,8 +2807,17 @@ function tabEscenas(p) {
   return '<section class="stack"><div class="card" id="scSum">' + scSumHTML(p) + "</div>" + scLookCard(p) + scSoundCard(p) + scCharsCard() + scListHTML(p) + scGoCard(p) + "</section>";
 }
 /* ---------- modo simple: Guion → Escenas → Voz y video ---------- */
-const SIMPLE_TABS = [["sguion", "Guion"], ["sesc", "Escenas"], ["svideo", "Voz y video"]];
-const isSimple = () => settings().fullMode !== true;
+const SIMPLE_TABS = [["sguion", "Guion"], ["sesc", "Escenas"], ["svideo", "Voz y video"], ["empaque", "Publicar"]];
+/* cada video guarda su modo: "simple" (escenas con imágenes) o "full" (mi voz y mis grabaciones).
+   Los videos viejos sin modo se deducen de lo que ya tienen. */
+const projMode = p => {
+  if (!p) return null;
+  if (p.mode === "simple" || p.mode === "full") return p.mode;
+  if ((p.scenes || []).length) return "simple";
+  if ((p.script || "").trim() || (p.media || []).length || (p.takes || []).length || (p.shots || []).length || (p.title || "").trim()) return "full";
+  return null;
+};
+const isSimple = p => { if (p === undefined) p = cur(); const m = projMode(p); return m ? m === "simple" : settings().fullMode !== true; };
 const curTabs = () => isSimple() ? SIMPLE_TABS : TABS;
 function tabSGuion(p) {
   const sc = p.scenes || [];
@@ -2933,20 +2943,20 @@ async function scAct(name, el, p) {
       if (!txt) { toast("Pega primero el guion."); return true; }
       let r; try { r = parseScenesJSON(txt); } catch (e) { toast(e.code === "no_scenes" ? "El JSON no trae escenas. Revisa que tenga la lista \"escenas\"." : "No pude leer ese texto. Copia el JSON completo, con las llaves { }."); return true; }
       if (sc.length && !confirm("Esto reemplaza las " + sc.length + " escenas actuales. ¿Seguir?")) return true;
-      applyScenes(p, r); S.scJson = ""; S.sheet = null; renderSheet(); if (isSimple()) S.tab = "sesc"; render(); window.scrollTo(0, 0); toast(r.scenes.length + " escenas creadas"); return true;
+      applyScenes(p, r); S.scJson = ""; S.sheet = null; renderSheet(); if (isSimple(p)) S.tab = "sesc"; render(); window.scrollTo(0, 0); toast(r.scenes.length + " escenas creadas"); return true;
     }
     case "scGen": {
       if (!(p.topic || "").trim()) { toast("Escribe primero el tema del video."); return true; }
       if (sc.length && !confirm("Esto reemplaza las " + sc.length + " escenas actuales. ¿Seguir?")) return true;
       const j = await askJSON("scGen", "Escribiendo el guion por escenas", promptEscenas(p));
       if (!j) return true;
-      try { applyScenes(p, parseScenesJSON(j)); if (isSimple()) S.tab = "sesc"; render(); window.scrollTo(0, 0); toast("Guion listo: revisa cada escena"); } catch (e) { toast("La respuesta no trajo escenas. Toca de nuevo."); }
+      try { applyScenes(p, parseScenesJSON(j)); if (isSimple(p)) S.tab = "sesc"; render(); window.scrollTo(0, 0); toast("Guion listo: revisa cada escena"); } catch (e) { toast("La respuesta no trajo escenas. Toca de nuevo."); }
       return true;
     }
     case "scFromScript": {
       if (sc.length && !confirm("Esto reemplaza las " + sc.length + " escenas actuales. ¿Seguir?")) return true;
       if (!cleanSpeech(p.script || "").trim()) { toast("Pega primero tu guion en el cuadro."); return true; }
-      p.scenes = scenesFromScript(p.script); p.scLinked = false; bumpStage(p, "guion"); touch(p); save(p.id); if (isSimple()) S.tab = "sesc"; render(); window.scrollTo(0, 0); toast(p.scenes.length + " escenas creadas desde tu guión"); return true;
+      p.scenes = scenesFromScript(p.script); p.scLinked = false; bumpStage(p, "guion"); touch(p); save(p.id); if (isSimple(p)) S.tab = "sesc"; render(); window.scrollTo(0, 0); toast(p.scenes.length + " escenas creadas desde tu guión"); return true;
     }
     case "scAdd": { const s = { id: uid(), text: "", prompt: "", pause: 0.2, calidad: "", mediaId: "" }; sc.push(s); touch(p); save(p.id); render(); const ta = document.querySelector('[data-sc="text"][data-id="' + s.id + '"]'); if (ta) { if (ta.scrollIntoView) ta.scrollIntoView({ block: "center" }); ta.focus(); } return true; }
     case "scDel": { const i = sc.findIndex(x => x.id === d.id); if (i < 0) return true; if ((sc[i].text || "").trim() && !confirm("¿Quitar la escena " + (i + 1) + "?")) return true; sc.splice(i, 1); scSyncScript(p); touch(p); save(p.id); render(); return true; }
@@ -2975,8 +2985,8 @@ async function scAct(name, el, p) {
     case "scShare": if (S.scOut) shareFile(S.scOut.name, S.scOut.blob); return true;
     case "scSave": if (S.scOut) saveFile(S.scOut.name, S.scOut.blob); return true;
     case "newScenes": {
-      const id = uid(); S.docs[id] = newProject({ name: "Video por escenas", sc: { fmt: "short" } }); save(id, 100);
-      S.pid = id; S.view = "project"; if (isSimple()) S.tab = "sguion"; else { S.tab = "taller"; S.tsub = "escenas"; } S.scJson = ""; S.sheet = { type: "scjson" }; render(); window.scrollTo(0, 0); return true;
+      const id = uid(); S.docs[id] = newProject({ name: "Video por escenas", mode: settings().fullMode === true ? "full" : "simple", sc: { fmt: "short" } }); save(id, 100);
+      S.pid = id; S.view = "project"; if (isSimple(S.docs[id])) S.tab = "sguion"; else { S.tab = "taller"; S.tsub = "escenas"; } S.scJson = ""; S.sheet = { type: "scjson" }; render(); window.scrollTo(0, 0); return true;
     }
   }
   return false;
@@ -2999,7 +3009,7 @@ async function scFiles(p, target, fs) {
 /* ---------- hojas (paneles inferiores) ---------- */
 function renderSheet() {
   const el = $("#sheet"); const s = S.sheet; const p = cur();
-  if (!s || (!p && !["channels", "onboard", "plan", "hooks", "ai"].includes(s.type))) { el.hidden = true; el.innerHTML = ""; el.dataset.type = ""; return; }
+  if (!s || (!p && !["channels", "onboard", "plan", "hooks", "ai", "newvid"].includes(s.type))) { el.hidden = true; el.innerHTML = ""; el.dataset.type = ""; return; }
   const close = '<button class="icon" data-act="closeSheet" aria-label="Cerrar">' + ic("x") + "</button>";
   let inner = "";
   if (s.type === "ai") {
@@ -3011,6 +3021,13 @@ function renderSheet() {
       '<details><summary class="hint">Ver la instrucción</summary><textarea readonly rows="6" style="margin-top:8px;font-size:13px">' + esc(m.prompt) + "</textarea></details>" +
       '<label class="field"><span>Respuesta de Claude</span><textarea id="aiPaste" rows="7" placeholder="Pega aquí la respuesta completa">' + esc(m.text) + "</textarea></label>" +
       '<button class="btn primary" data-act="aiApply">' + ic("check") + "Aplicar respuesta</button>";
+  } else if (s.type === "newvid") {
+    inner = '<div class="panel-h"><h3>¿Qué video vas a hacer?</h3>' + close + "</div>" +
+      '<div class="vlist">' +
+      '<button class="vopt" data-act="new" data-mode="full"><span class="vn"><b>Con mi voz y mis grabaciones</b><span>Escribes tu guion, grabas tu voz, subes tus tomas y armas miniatura y título. Ideal para videos tuyos sin mostrar la cara.</span></span></button>' +
+      '<button class="vopt" data-act="new" data-mode="simple"><span class="vn"><b>Por escenas con imágenes</b><span>Pegas el guion dividido en escenas y la app crea las imágenes. Ideal para cuentos animados y Shorts.</span></span></button>' +
+      "</div>" +
+      '<p class="hint">Cada video recuerda cómo lo empezaste. Puedes cambiarlo después desde el menú ⋯ del video.</p>';
   } else if (s.type === "channels") {
     const cs = channels(), c0 = chan();
     inner = '<div class="panel-h"><h3>Tus canales</h3>' + close + "</div>" +
@@ -3077,7 +3094,7 @@ function renderSheet() {
       '<div class="meter"><i id="pvBar" style="width:0%;background:var(--accent)"></i></div>' +
       '<div class="chips scrollx">' + takes.map(t => '<button class="chipbtn' + (t.id === pv.takeId ? " on" : "") + '" data-act="pvTake" data-id="' + t.id + '">' + esc(t.name) + "</button>").join("") + "</div>" +
       '<div class="actions"><button class="btn primary" data-act="pvPlay">' + ic(playing ? "pause" : "play") + (playing ? "Pausa" : "Reproducir") + '</button><button class="btn" data-act="pvSrt">' + ic("dl") + 'Subtítulos .srt</button></div><button class="btn" data-act="cqOpen">' + ic("wave") + "Revisar y corregir subtítulos</button>" +
-      '<p class="hint">' + (pv.imgs.length ? pv.imgs.length + " fotos repartidas a lo largo de la narración. " : "Sube fotos o videos en “Fotos y tomas” para verlos aquí. ") + "Revisa el ritmo y los subtítulos antes de exportar.</p>" +
+      '<p class="hint">' + (pv.imgs.length ? pv.imgs.length + " fotos repartidas a lo largo de la narración. " : "Sube fotos o videos en “Material” para verlos aquí. ") + "Revisa el ritmo y los subtítulos antes de exportar.</p>" +
       exportCard(p);
   } else if (s.type === "scjson" || s.type === "scpv" || s.type === "scview") {
     inner = scSheet(p);
@@ -3238,7 +3255,7 @@ const FIRST_SHOTS = [{"seccion": "GANCHO", "fuente": "texto", "toma": "Texto gra
 /* ---------- acciones ---------- */
 async function act(name, el) {
   const p = cur(); const d = el.dataset;
-  if (name === "fullMode") { const st = settings(); st.fullMode = isSimple(); save("settings"); S.sheet = null; renderSheet(); S.tab = st.fullMode ? ((p && (p.scenes || []).length) ? "taller" : "guion") : "sguion"; if (st.fullMode && p && (p.scenes || []).length) S.tsub = "escenas"; render(); window.scrollTo(0, 0); return; }
+  if (name === "fullMode") { if (!p) return; const toFull = isSimple(p), hasSc = (p.scenes || []).length > 0; p.mode = toFull ? "full" : "simple"; touch(p); save(p.id); S.sheet = null; renderSheet(); S.tab = toFull ? (hasSc ? "taller" : "guion") : (hasSc ? "sesc" : "sguion"); if (toFull && hasSc) S.tsub = "escenas"; render(); window.scrollTo(0, 0); return; }
   if ((/^sc[A-Z]/.test(name) || name === "charAdd" || name === "charDel" || name === "newScenes") && (p || name === "newScenes") && await scAct(name, el, p)) return;
   switch (name) {
     case "loadFirst": {
@@ -3250,8 +3267,9 @@ async function act(name, el) {
       touch(p); save(p.id); render(); toast("Guión y lista de tomas cargados. Completa los [AÑADE]"); break;
     }
     case "new": {
-      const id = uid(); S.docs[id] = newProject(isSimple() ? { sc: { fmt: "short" } } : {}); save(id, 100);
-      S.pid = id; S.view = "project"; S.tab = isSimple() ? "sguion" : "guion"; render(); window.scrollTo(0, 0);
+      const mode = el.dataset.mode || (settings().fullMode === true ? "full" : "simple"), simple = mode === "simple";
+      const id = uid(); S.docs[id] = newProject(Object.assign({ mode }, simple ? { sc: { fmt: "short" } } : {})); save(id, 100);
+      S.sheet = null; renderSheet(); S.pid = id; S.view = "project"; S.tab = simple ? "sguion" : "guion"; render(); window.scrollTo(0, 0);
       const ta = $("#f-script"); if (ta) ta.focus(); break;
     }
     case "open": S.pid = d.id; S.view = "project"; S.tab = "guion"; render(); window.scrollTo(0, 0); break;
@@ -3488,6 +3506,7 @@ async function act(name, el) {
 
     /* canales */
     case "chanOpen": S.sheet = { type: "channels" }; renderSheet(); break;
+    case "newChoose": S.sheet = { type: "newvid" }; renderSheet(); break;
     case "chanPick": S.channelId = d.id; lsSet("vc_channel", d.id); S.sheet = null; S.stageFilter = "todos"; S.ideaSug = null; S.plan = null; renderSheet(); render(); break;
     case "chanAdd": {
       const inp = $("#f-newchan"); const v = (inp && inp.value || "").trim(); if (!v) { toast("Escribe el nombre del canal."); break; }
@@ -3934,7 +3953,7 @@ document.addEventListener("input", e => {
     if (e.key === "Escape" && S.sheet) { const b = document.querySelector('#sheet [data-act="closeSheet"]'); if (b) b.click(); return; }
     if (!e.altKey || e.ctrlKey || e.metaKey) return;
     const k = e.key.toLowerCase();
-    if (k === "n") { e.preventDefault(); act("new", document.createElement("button")); }
+    if (k === "n") { e.preventDefault(); act("newChoose", document.createElement("button")); }
     else if (k === "h") { e.preventDefault(); act("home", document.createElement("button")); }
   });
 })();

@@ -113,8 +113,11 @@ const check = (label, cond) => results.push([label, !!cond]);
 
   // modo simple: un solo camino Guion → Escenas → Voz y video
   check("simple: el inicio tiene un solo botón para crear", shown("Nuevo video") && !shown("Video por escenas (pegar guion)"));
-  click('[data-act="new"]'); await wait(40);
-  check("simple: 3 pasos", shown("Guion") && shown("Escenas") && shown("Voz y video") && !shown("Material") && !shown("Empaque"));
+  click('[data-act="newChoose"]'); await wait(30);
+  check("nuevo video: pregunta cómo lo vas a hacer", shown("¿Qué video vas a hacer?") && shown("Con mi voz y mis grabaciones") && shown("Por escenas con imágenes"));
+  click('[data-act="new"][data-mode="simple"]'); await wait(40);
+  check("nuevo video: elegir por escenas guarda el modo y cierra la pregunta", w.eval("cur().mode") === "simple" && !shown("¿Qué video vas a hacer?"));
+  check("simple: 4 pasos (Guion, Escenas, Voz y video, Publicar)", shown("Guion") && shown("Escenas") && shown("Voz y video") && shown("Publicar") && !shown("Material") && !shown("Empaque"));
   check("simple: empieza en el guion", shown("1. Tu guion") && shown("Pegar guion JSON") && shown("Usar un guion que ya escribí"));
   click('[data-act="scPaste"]'); await wait(20);
   type("#scJson", JSON.stringify({ titulo: "300 contra un imperio", titulo_miniatura: "300 CONTRA UN IMPERIO", formato: "largo", estilo_visual: "cinematográfico", escenas: [
@@ -149,7 +152,17 @@ const check = (label, cond) => results.push([label, !!cond]);
   check("simple: opción para ver todas las herramientas", shown("Ver todas las herramientas"));
   click('[data-act="fullMode"]'); await wait(30);
   check("modo completo: vuelven los 5 pasos", shown("Material") && shown("Empaque") && shown("Por escenas"));
+  check("modo por video: cambiar el modo solo afecta a ese video", w.eval("cur().mode") === "full" && w.eval("settings().fullMode") !== true);
   w.eval('act("home",{dataset:{}})'); await wait(30);
+  check("modo por video: videos viejos sin modo se deducen", w.eval('projMode({ script: "hola" })') === "full" && w.eval('projMode({ scenes: [{ id: "a" }], script: "x" })') === "simple" && w.eval("projMode({})") === null && w.eval('projMode({ mode: "simple", script: "x" })') === "simple");
+  click('[data-act="newChoose"]'); await wait(20); click('[data-act="new"][data-mode="full"]'); await wait(40);
+  const fid = w.eval("S.pid");
+  check("nuevo video con mi voz: 5 pasos y plantilla del primer video", w.eval("cur().mode") === "full" && shown("Material") && shown("Empaque") && shown("Taller") && shown("Cargar guión mejorado: primer video") && !shown("¿Qué video vas a hacer?"));
+  click('[data-act="menu"]'); await wait(20); click('[data-act="fullMode"]'); await wait(30);
+  check("menú: volver al modo simple en ese video", w.eval("cur().mode") === "simple" && shown("Publicar") && !shown("Material"));
+  tab("empaque"); await wait(30);
+  check("simple: Publicar trae miniatura, título y descripción", shown("Miniatura") && shown("Título") && shown("Descripción"));
+  w.eval('act("home",{dataset:{}})'); await wait(20); w.eval(`delete S.docs["${fid}"]; S.pid = null; render()`); await wait(20);
 
   [...doc.querySelectorAll('[data-act="open"]')].find(c => c.textContent.includes("Ejemplo")).dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(40);
@@ -451,7 +464,7 @@ const check = (label, cond) => results.push([label, !!cond]);
 
   // video por escenas
   w.eval('act("home",{dataset:{}})'); w.eval('S.homeView = "tablero"; S.sheet = null; render()'); await wait(30);
-  click('[data-act="newScenes"]'); await wait(40);
+  w.eval('settings().fullMode = true'); w.eval('act("newScenes",{dataset:{}})'); await wait(40);
   check("escenas: abre para pegar el guion JSON", shown("Pegar guion JSON") && !!doc.querySelector("#scJson"));
   const dc = { slug: "la-silla-maldita", titulo: "La silla maldita de la casa de mi abuela", titulo_miniatura: "LA SILLA MALDITA", formato: "short", idioma: "es", estilo_visual: "terror", portada: true, subtitulos: true,
     escenas: [{ texto: "Nadie en mi familia se sienta en esa silla.", prompt: "Una silla antigua de madera en un pasillo oscuro", calidad: "alta", pausa: 0.4 },
@@ -506,7 +519,7 @@ const check = (label, cond) => results.push([label, !!cond]);
   w.navigator.clipboard = { writeText: async v => { w.__bk = v; } };
   click('[data-act="settings"]'); await wait(30);
   click('[data-act="copyBackup"]'); await wait(30);
-  check("ajustes: botón para buscar actualización", !!doc.querySelector('[data-act="updNow"]') && shown("VidCreator 2.2.2"));
+  check("ajustes: botón para buscar actualización", !!doc.querySelector('[data-act="updNow"]') && shown("VidCreator 2.3.0"));
   check("respaldo por texto: copia el JSON", !!w.__bk && JSON.parse(w.__bk).app === "vidcreator");
   const bk = doc.querySelector("#f-bk"); bk.value = "esto no es un respaldo"; click('[data-act="pasteBackup"]'); await wait(30);
   check("respaldo por texto: avisa si el texto no sirve", doc.querySelector("#toast").textContent.includes("no es un respaldo"));
