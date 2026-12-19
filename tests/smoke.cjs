@@ -163,6 +163,57 @@ const check = (label, cond) => results.push([label, !!cond]);
   tab("empaque"); await wait(30);
   check("simple: Publicar trae miniatura, título y descripción", shown("Miniatura") && shown("Título") && shown("Descripción"));
   w.eval('act("home",{dataset:{}})'); await wait(20); w.eval(`delete S.docs["${fid}"]; S.pid = null; render()`); await wait(20);
+  // ---- recortes de partido ----
+  {
+    const found = w.eval(`(() => { const env = new Float32Array(1500).fill(0.02); const burst = (t, d, a) => { for (let i = Math.round(t * 10); i < Math.round((t + d) * 10); i++) env[i] = a; };
+      burst(30, 5, 0.2); burst(50, 3, 0.07); burst(80, 5, 0.2);
+      return CLM.find(env, 0.1, { th: 6, max: 12, pre: 10, post: 5 }).map(m => ({ a: Math.round(m.a), score: m.score, t0: Math.round(m.t0), t1: Math.round(m.t1), long: m.long })); })()`);
+    check("recortes: encuentra los dos goles y no cuenta la repetición suave aparte", found.length === 2 && Math.abs(found[0].a - 30) <= 1 && Math.abs(found[1].a - 80) <= 1 && found[0].score >= 80);
+    check("recortes: el recorte incluye la jugada previa y la celebración", found[0].t0 === 20 && found[0].t1 >= 40);
+    check("recortes: ruido parejo no genera momentos", w.eval(`CLM.find(new Float32Array(1500).fill(0.03), 0.1, {}).length`) === 0);
+    check("recortes: un tramo largo y estable (música) se marca como largo y baja de puntaje", w.eval(`(() => { const env = new Float32Array(1500).fill(0.02); for (let i = 600; i < 780; i++) env[i] = 0.12; const r = CLM.find(env, 0.1, {}); return r.length === 1 && r[0].long && r[0].score < 70; })()`));
+    check("recortes: más sensibilidad encuentra más candidatos", w.eval(`(() => { const env = new Float32Array(1500).fill(0.02); for (const t of [20, 60, 100]) for (let i = t * 10; i < t * 10 + 30; i++) env[i] = 0.04; const a = CLM.find(env, 0.1, { th: 9 }).length, b = CLM.find(env, 0.1, { th: 4 }).length; return b > a; })()`));
+    w.eval('act("home",{dataset:{}})'); await wait(20);
+    click('[data-act="newChoose"]'); await wait(20);
+    check("nuevo video: tercera opción para recortar un partido", shown("Recortar un partido (gameplay)"));
+    click('[data-act="new"][data-mode="clips"]'); await wait(40);
+    const cid = w.eval("S.pid");
+    check("recortes: proyecto con 3 pasos propios", w.eval("cur().mode") === "clips" && shown("Partido") && shown("Recortes") && shown("Exportar") && !shown("Material") && !shown("Taller"));
+    check("recortes: pantalla Partido pide subir la grabación", shown("Subir grabación del partido") && w.eval("isSimple(cur())") === false);
+    check("recortes: sin aviso de originalidad ni guion", !shown("Originalidad"));
+    click('[data-act="menu"]'); await wait(20);
+    check("recortes: el menú no ofrece cambiar de modo", !shown("Ver todas las herramientas") && !shown("Volver al modo simple") && shown("Duplicar video"));
+    w.eval('act("closeSheet",{dataset:{}})'); await wait(10);
+    // un partido analizado (sin archivo real) para probar las pantallas
+    w.eval(`(() => { const p = cur(), env = new Array(1500).fill(1300); for (let i = 300; i < 350; i++) env[i] = 13000; for (let i = 800; i < 850; i++) env[i] = 13000;
+      p.cl = { srcs: [{ id: "s1", name: "partido-1", dur: 150, env }], clips: [] }; S.cl.src = "s1"; clRefind(p); S.tab = "crecortes"; render(); })()`); await wait(40);
+    check("recortes: encuentra 2 momentos con la sensibilidad normal", w.eval("cur().cl.clips.length") === 2 && w.eval("cur().cl.clips.every(k => k.keep)"));
+    check("recortes: lista de recortes y editor de tiempos", shown("Todos los recortes") && shown("Recorte 1") && shown("Empieza") && shown("Gol (empieza el grito)") && shown("Termina") && shown("Mi gol"));
+    const t0a = w.eval("cur().cl.clips[0].t0");
+    click('[data-act="clNudge"][data-k="t0"][data-d="-1"]'); await wait(20);
+    check("recortes: ajustar el inicio con −1 s y queda marcado como editado", Math.abs(w.eval("cur().cl.clips[0].t0") - (t0a - 1)) < 0.05 && w.eval("cur().cl.clips[0].edited") === true);
+    click('[data-act="clTag"][data-v="rival"]'); await wait(20);
+    check("recortes: etiquetar como gol rival", w.eval("cur().cl.clips[0].tag") === "rival" && shown("Gol rival"));
+    click('[data-act="clKeep"][data-id="' + w.eval("cur().cl.clips[1].id") + '"]'); await wait(20);
+    check("recortes: quitar un recorte de la lista de usados", w.eval("cur().cl.clips[1].keep") === false && shown("1 de 2 para usar"));
+    w.eval('clRefind(cur(), "s1"); render()'); await wait(20);
+    check("recortes: volver a buscar conserva lo que editaste", w.eval("cur().cl.clips[0].edited") === true && w.eval("cur().cl.clips[0].tag") === "rival" && w.eval("cur().cl.clips.length") === 2);
+    tab("cexport"); await wait(30);
+    check("exportar: formato, plantilla, ritmo y botón", shown("Short vertical 9:16") && shown("Cada recorte aparte") && shown("Plantilla") && shown("Jugada previa al gol a velocidad") && shown("Crear el video"));
+    click('[data-act="clJoin"][data-v="1"]'); await wait(20);
+    check("exportar: modo episodio pide intro, música y cierre", shown("Intro del episodio") && shown("Música (suena solo en la intro y el cierre)") && shown("Texto de cierre") && shown("Crear el episodio"));
+    click('[data-act="clFmt"][data-v="wide"]'); await wait(20);
+    check("exportar: horizontal no pide título arriba", !shown("Título arriba") && shown("Franja"));
+    w.eval(`clSetCfg(cur(), "franja", "DE 4.ª A 1.ª · EP. 2")`);
+    check("exportar: la plantilla queda guardada para los próximos videos", w.eval("settings().clTpl.franja") === "DE 4.ª A 1.ª · EP. 2");
+    check("exportar: duración de salida usa la velocidad de la jugada previa", (() => { const d1 = w.eval("clOutDur({ t0: 20, t1: 40, a: 30 }, { speedPre: 1.5 })"); return Math.abs(d1 - (9 / 1.5 + 11)) < 0.01; })());
+    // un proyecto de otro tipo no puede quedarse en una pestaña de recortes
+    w.eval('S.tab = "crecortes"; act("home",{dataset:{}})'); await wait(20);
+    w.eval(`delete S.docs["${cid}"]; S.pid = null; settings().clTpl = {}; render()`); await wait(20);
+    click('[data-act="newChoose"]'); await wait(20); click('[data-act="new"][data-mode="full"]'); await wait(40);
+    check("recortes: un video normal no muestra pestañas de recortes", shown("Material") && !shown("Partido"));
+    const nid = w.eval("S.pid"); w.eval('act("home",{dataset:{}})'); await wait(20); w.eval(`delete S.docs["${nid}"]; S.pid = null; render()`); await wait(20);
+  }
 
   [...doc.querySelectorAll('[data-act="open"]')].find(c => c.textContent.includes("Ejemplo")).dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(40);
@@ -519,7 +570,7 @@ const check = (label, cond) => results.push([label, !!cond]);
   w.navigator.clipboard = { writeText: async v => { w.__bk = v; } };
   click('[data-act="settings"]'); await wait(30);
   click('[data-act="copyBackup"]'); await wait(30);
-  check("ajustes: botón para buscar actualización", !!doc.querySelector('[data-act="updNow"]') && shown("VidCreator 2.3.0"));
+  check("ajustes: botón para buscar actualización", !!doc.querySelector('[data-act="updNow"]') && shown("VidCreator 2.4.0"));
   check("respaldo por texto: copia el JSON", !!w.__bk && JSON.parse(w.__bk).app === "vidcreator");
   const bk = doc.querySelector("#f-bk"); bk.value = "esto no es un respaldo"; click('[data-act="pasteBackup"]'); await wait(30);
   check("respaldo por texto: avisa si el texto no sirve", doc.querySelector("#toast").textContent.includes("no es un respaldo"));

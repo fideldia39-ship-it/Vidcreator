@@ -443,6 +443,36 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
   .grid3{grid-template-columns:repeat(4,minmax(0,1fr))}
   textarea.script{min-height:520px;font-size:16px;line-height:1.65}
 }
+/* recortes de partido */
+.cl-vid{width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;display:block;margin-bottom:10px}
+.cl-tl{width:100%;height:92px;display:block;border-radius:10px;background:var(--surface-2);cursor:pointer;margin-bottom:8px}
+.cl-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.cl-lbl{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--muted)}
+.cl-sel{background:var(--surface-2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit}
+.cl-color{height:42px;width:100%;padding:2px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px}
+.cl-srcs{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.cl-src,.cl-asset{display:flex;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.cl-srcn{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cl-srcn b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cl-srcn span{font-size:13px}
+.cl-t{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0}
+.cl-t>span{flex:1 0 100%;font-size:13px;color:var(--muted);font-weight:600}
+.cl-tb{display:flex;gap:4px;align-items:center;flex:1}
+.cl-tb b{min-width:64px;text-align:center}
+.cl-clip{display:flex;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer}
+.cl-clip.on{border-color:var(--accent)}
+.cl-clip.off{opacity:.55}
+.cl-cm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cl-cm b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cl-ck{width:30px;height:30px;border-radius:8px;border:2px solid var(--line);background:transparent;color:var(--accent-ink);display:grid;place-items:center;flex:none}
+.cl-ck.on{background:var(--accent);border-color:var(--accent)}
+.cl-ck svg{width:18px;height:18px}
+.cl-bar{width:64px;height:6px;border-radius:3px;background:var(--line);overflow:hidden;flex:none}
+.cl-bar i{display:block;height:100%;background:var(--accent)}
+.cl-tpl{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
+.cl-tpl .stack{flex:1;min-width:200px}
+.cl-tplcv{width:170px;max-width:100%;border-radius:10px;background:#000;border:1px solid var(--line)}
+@media (min-width:900px){.cl-tplcv{width:200px}}
 </style>
 </head>
 <body>
@@ -453,6 +483,8 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 <div id="toast" hidden></div>
 <div id="upd" hidden><span>Hay una versión nueva de VidCreator.</span><button class="btn sm primary" id="updBtn">Actualizar</button></div>
 <input type="file" id="fileMedia" accept="image/*,video/*" multiple hidden>
+<input type="file" id="fileClip" accept="video/*,.mov,.mp4,.m4v,.webm,.mkv" multiple hidden>
+<input type="file" id="fileTpl" hidden>
 <input type="file" id="fileThumb" accept="image/*" hidden>
 <input type="file" id="fileAudio" accept="audio/*,video/*" hidden>
 <input type="file" id="fileBackup" hidden>
@@ -460,7 +492,7 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 
 <script>
 "use strict";
-const APP_VERSION = "2.3.0";
+const APP_VERSION = "2.4.0";
 /* =========================================================
    VidCreator — app instalable (PWA)
    Datos en el teléfono (IndexedDB). IA y voces IA vía /api (Vercel).
@@ -1603,6 +1635,7 @@ function render() {
   if (S.view === "project" && !p) S.view = "home";
   app.innerHTML = S.view === "settings" ? viewSettings() : S.view === "project" ? viewProject(p) : viewHome();
   if (onMini()) drawThumb();
+  if (S.view === "project" && p && isClips(p)) clMount();
   if (S.view === "project" && p) { ensureBlobs(p); const tb = app.querySelector(".tabs"), on = tb && tb.querySelector(".tab.on"); if (on && tb.scrollWidth > tb.clientWidth) tb.scrollLeft = Math.max(0, on.offsetLeft - (tb.clientWidth - on.offsetWidth) / 2); }
   if (!S.sheet || S.sheet.type !== "rec") renderSheet();
   renderNav();
@@ -1829,17 +1862,19 @@ function stepNav() {
 }
 function viewProject(p) {
   normTab();
-  const a = analyze(p), simple = isSimple(p);
+  const a = analyze(p), simple = isSimple(p), clips = isClips(p);
+  if (clips && !CLIP_TABS.some(t => t[0] === S.tab)) S.tab = "cpartido";
+  if (!clips && /^c(partido|recortes|export)$/.test(S.tab)) S.tab = simple ? "sguion" : "guion";
   if (simple && !SIMPLE_TABS.some(t => t[0] === S.tab) && !(S.tab === "guion" && S.gsub === "orig")) S.tab = (p.scenes || []).length ? "sesc" : "sguion";
-  const done = simple ? Object.assign(simpleDone(p), { empaque: !!stepDone(p, a).empaque }) : stepDone(p, a);
+  const done = clips ? clDone(p) : simple ? Object.assign(simpleDone(p), { empaque: !!stepDone(p, a).empaque }) : stepDone(p, a);
   const tabs = curTabs().map(([k, l], i) => '<button class="tab' + (S.tab === k ? " on" : "") + (done[k] ? " ok" : "") + '" data-act="tab" data-t="' + k + '"><span class="tn">' + (done[k] ? ic("check") : i + 1) + "</span>" + l + "</button>").join("");
   const body = simple && S.tab === "guion" ? '<section class="stack"><button class="btn ghost" data-act="tab" data-t="sguion">← Volver al guion</button></section>' + tabOrig(p, a)
-    : ({ guion: tabGuionW, voz: tabVoz, media: tabMedia, empaque: tabEmpaqueW, taller: tabTallerW, sguion: tabSGuion, sesc: tabSEsc, svideo: tabSVideo }[S.tab] || tabGuionW)(p, a);
+    : ({ guion: tabGuionW, voz: tabVoz, media: tabMedia, empaque: tabEmpaqueW, taller: tabTallerW, sguion: tabSGuion, sesc: tabSEsc, svideo: tabSVideo, cpartido: tabCPartido, crecortes: tabCRecortes, cexport: tabCExport }[S.tab] || tabGuionW)(p, a);
   return '<header class="top"><button class="icon" data-act="home" aria-label="Volver">' + ic("back") + "</button>" +
     '<input class="pname" id="f-name" data-field="name" value="' + esc(p.name) + '" aria-label="Nombre del video">' +
     '<button class="icon" data-act="menu" aria-label="Más opciones">' + ic("more") + "</button></header>" +
     '<nav class="tabs">' + tabs + "</nav>" +
-    '<div id="alertSlot">' + (S.tab === "guion" && S.gsub === "orig" ? "" : banner(p, a)) + "</div>" +
+    '<div id="alertSlot">' + (clips || (S.tab === "guion" && S.gsub === "orig") ? "" : banner(p, a)) + "</div>" +
     "<main>" + body + stepNav() + "</main>";
 }
 
@@ -2812,13 +2847,13 @@ const SIMPLE_TABS = [["sguion", "Guion"], ["sesc", "Escenas"], ["svideo", "Voz y
    Los videos viejos sin modo se deducen de lo que ya tienen. */
 const projMode = p => {
   if (!p) return null;
-  if (p.mode === "simple" || p.mode === "full") return p.mode;
+  if (p.mode === "simple" || p.mode === "full" || p.mode === "clips") return p.mode;
   if ((p.scenes || []).length) return "simple";
   if ((p.script || "").trim() || (p.media || []).length || (p.takes || []).length || (p.shots || []).length || (p.title || "").trim()) return "full";
   return null;
 };
 const isSimple = p => { if (p === undefined) p = cur(); const m = projMode(p); return m ? m === "simple" : settings().fullMode !== true; };
-const curTabs = () => isSimple() ? SIMPLE_TABS : TABS;
+const curTabs = () => isClips() ? CLIP_TABS : isSimple() ? SIMPLE_TABS : TABS;
 function tabSGuion(p) {
   const sc = p.scenes || [];
   return '<section class="stack">' + (sc.length ? '<div class="card" id="scSum">' + scSumHTML(p) + '<div class="actions"><button class="btn primary" data-act="tab" data-t="sesc">Ver las ' + sc.length + " escenas →</button></div></div>" : "") +
@@ -3026,6 +3061,7 @@ function renderSheet() {
       '<div class="vlist">' +
       '<button class="vopt" data-act="new" data-mode="full"><span class="vn"><b>Con mi voz y mis grabaciones</b><span>Escribes tu guion, grabas tu voz, subes tus tomas y armas miniatura y título. Ideal para videos tuyos sin mostrar la cara.</span></span></button>' +
       '<button class="vopt" data-act="new" data-mode="simple"><span class="vn"><b>Por escenas con imágenes</b><span>Pegas el guion dividido en escenas y la app crea las imágenes. Ideal para cuentos animados y Shorts.</span></span></button>' +
+      '<button class="vopt" data-act="new" data-mode="clips"><span class="vn"><b>Recortar un partido (gameplay)</b><span>Subes la grabación y la app encuentra los goles. Los recortas y los exportas en vertical o episodio.</span></span></button>' +
       "</div>" +
       '<p class="hint">Cada video recuerda cómo lo empezaste. Puedes cambiarlo después desde el menú ⋯ del video.</p>';
   } else if (s.type === "channels") {
@@ -3109,7 +3145,7 @@ function renderSheet() {
       '<div class="actions"><button class="btn ghost" data-act="slideDl">' + ic("dl") + 'Descargar imagen</button><button class="btn ghost" data-act="imgPrompt" data-id="' + sl.shotId + '">' + ic("copy") + "Pedir una mejor a ChatGPT</button></div>" +
       '<p class="hint">Se guarda como material tuyo. Agregarla a tu video la deja en el orden de la lista de tomas. En Miniatura puedes cambiarle el fondo y el diseño.</p>';
   } else if (s.type === "menu") {
-    inner = '<div class="panel-h"><h3>' + esc(p.name) + "</h3>" + close + '</div><div class="menu-list"><button class="btn" data-act="fullMode">' + ic("frame") + (isSimple() ? "Ver todas las herramientas" : "Volver al modo simple") + '</button><button class="btn" data-act="dup">' + ic("copy") + 'Duplicar video</button><button class="btn danger" data-act="askDel">' + ic("x") + "Eliminar video</button></div>";
+    inner = '<div class="panel-h"><h3>' + esc(p.name) + "</h3>" + close + '</div><div class="menu-list">' + (isClips(p) ? "" : '<button class="btn" data-act="fullMode">' + ic("frame") + (isSimple() ? "Ver todas las herramientas" : "Volver al modo simple") + "</button>") + '<button class="btn" data-act="dup">' + ic("copy") + 'Duplicar video</button><button class="btn danger" data-act="askDel">' + ic("x") + "Eliminar video</button></div>";
   } else if (s.type === "confirmDel") {
     inner = '<div class="panel-h"><h3>¿Eliminar “' + esc(p.name) + '”?</h3></div><p class="muted">Se borran el guión, los audios, las fotos guardadas y los textos. No se puede deshacer.</p>' +
       '<div class="actions"><button class="btn ghost" data-act="closeSheet">Cancelar</button><button class="btn primary" style="background:var(--bad);color:#fff" data-act="del">Eliminar</button></div>';
@@ -3252,10 +3288,590 @@ function buildPkg(p) {
 
 const FIRST_SCRIPT = "[GANCHO]\n¿Se puede ganar dinero en YouTube empezando desde cero? Eso es lo que voy a comprobar, con este canal, a la vista de todos. Y los temas los van a elegir ustedes.\n\n[INTRO]\nHola, soy Fidel y este es mi primer video. Hoy empiezo en el mundo de las redes y quiero saber si de verdad se pueden generar ingresos en YouTube.\nPero más que eso, este canal es para mejorar nuestra vida: hábitos, mentalidad, dinero, metas... y todas esas dudas que ustedes tienen, y yo también.\n[AÑADE: una duda tuya que quieras investigar. Ejemplo: \"¿Por qué me cuesta tanto ser constante?\"]\nY quiero demostrar que sí se puede.\n\n[DESARROLLO]\nCada semana voy a tomar una duda de ustedes, la voy a investigar y la voy a probar yo mismo, con resultados reales. Si me sugieren un tema, ese es el que sigue.\n\nMi primera meta: llegar a los primeros 50 suscriptores en 5 meses. Jajaja, le puse ese plazo porque todo esto es nuevo para mí, pero lo voy a intentar.\n\n¿Cómo empecé? Primero, el nombre. Fue lo más difícil, la verdad.\n[AÑADE: cómo se te ocurrió \"Catalizador de Crecimiento\" y qué significa para ti]\nDespués, crear el canal. Eso fue fácil.\nY por último, la foto, el banner y la descripción.\n[AÑADE: la parte que más te costó o te sorprendió]\n\nY nada, el canal ya está listo.\n\n[CIERRE]\nSi quieres acompañarme en esto, suscríbete, así no te pierdes ni un video.\nY ahora cuéntame en los comentarios: ¿cuál es el primer tema que quieres que investigue?\nNos vemos en el próximo.";
 const FIRST_SHOTS = [{"seccion": "GANCHO", "fuente": "texto", "toma": "Texto grande sobre fondo oscuro: «¿Ganar dinero en YouTube desde cero?»", "buscar": ""}, {"seccion": "INTRO", "fuente": "texto", "toma": "Banner o logo del canal en pantalla, con la frase «Catalizador de Crecimiento»", "buscar": ""}, {"seccion": "INTRO", "fuente": "stock", "toma": "Clip corto de amanecer o ciudad mientras dices quién eres", "buscar": "sunrise city timelapse"}, {"seccion": "INTRO", "fuente": "texto", "toma": "Texto en pantalla: «Hábitos · Mentalidad · Dinero · Metas»", "buscar": ""}, {"seccion": "DESARROLLO", "fuente": "texto", "toma": "Texto: «Cada semana: una duda tuya, probada por mí»", "buscar": ""}, {"seccion": "DESARROLLO", "fuente": "texto", "toma": "Pantalla de «Meta: 50 suscriptores en 5 meses» con el contador en 0", "buscar": ""}, {"seccion": "DESARROLLO", "fuente": "pantalla", "toma": "Grabación de pantalla: buscar el nombre del canal en YouTube Studio", "buscar": ""}, {"seccion": "DESARROLLO", "fuente": "pantalla", "toma": "Grabación de pantalla: crear el canal, paso a paso", "buscar": ""}, {"seccion": "DESARROLLO", "fuente": "pantalla", "toma": "Grabación de pantalla: subir la foto, el banner y la descripción", "buscar": ""}, {"seccion": "CIERRE", "fuente": "texto", "toma": "Texto: «¿Qué tema investigo primero? Comenta» + botón de suscribirse", "buscar": ""}];
+
+/* ====================== RECORTES DE PARTIDO (modo "clips") ====================== */
+/* La app escucha la grabación, busca los momentos con más ruido (gol, narrador, público),
+   los muestra como recortes que se ajustan a mano y los exporta en vertical u horizontal. */
+const CLIP_TABS = [["cpartido", "Partido"], ["crecortes", "Recortes"], ["cexport", "Exportar"]];
+const CL_SENS = { 1: { n: "Pocos", th: 9 }, 2: { n: "Normal", th: 6 }, 3: { n: "Muchos", th: 4 } };
+const CL_TAGS = [["gol", "Mi gol"], ["rival", "Gol rival"], ["jugada", "Jugada"], ["otro", "Otro"]];
+const CL_ASSETS = { logo: ["Logo del canal", "image/*"], cover: ["Portada fija de los Shorts", "image/*"], intro: ["Intro del episodio (≈5 s)", "image/*,video/*"], music: ["Música (suena solo en la intro y el cierre)", "audio/*"] };
+const CL_DEF = { pre: 10, post: 5, max: 12, sens: 2, fmt: "short", join: false, titulo: "", franja: "", accent: "#B35CFF", speedPre: 1.5, fade: true, cierre: "", cover: true };
+const CL_TPL = ["titulo", "franja", "accent", "speedPre", "cierre", "cover", "fade", "pre", "post"];
+const isClips = p => { if (p === undefined) p = cur(); return !!p && p.mode === "clips"; };
+const clT = s => { s = Math.max(0, s || 0); return Math.floor(s / 60) + ":" + (s % 60).toFixed(1).padStart(4, "0"); };
+
+/* ---- análisis (función pura: se puede probar con datos inventados) ----
+   env = volumen (RMS) cada `hop` segundos. Devuelve los momentos más fuertes con una puntuación 0-100. */
+const CLM = {
+  db: e => 20 * Math.log10(Math.max(e, 1e-5)),
+  find(env, hop, o) {
+    o = Object.assign({ th: 6, max: 12, pre: 10, post: 5, minSep: 22 }, o || {});
+    const n = env.length; if (n < 20 || !(hop > 0)) return [];
+    const dur = n * hop, raw = new Float64Array(n);
+    for (let i = 0; i < n; i++) raw[i] = CLM.db(env[i]);
+    // suavizado de ~0,5 s
+    const k = Math.max(1, Math.round(0.5 / hop)), pre = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + raw[i];
+    const s = new Float64Array(n);
+    for (let i = 0; i < n; i++) { const a = Math.max(0, i - (k >> 1)), b = Math.min(n, i + (k >> 1) + 1); s[i] = (pre[b] - pre[a]) / (b - a); }
+    // volumen "de fondo": percentil 40 de ±20 s, calculado cada ~1 s
+    const w = Math.round(20 / hop), step = Math.max(1, Math.round(1 / hop)), base = new Float64Array(n);
+    for (let i = 0; i < n; i += step) {
+      const sl = Array.from(s.subarray(Math.max(0, i - w), Math.min(n, i + w + 1))).sort((x, y) => x - y);
+      const v = sl[Math.floor(sl.length * 0.4)];
+      for (let j = i; j < Math.min(n, i + step); j++) base[j] = v;
+    }
+    const ex = new Float64Array(n); for (let i = 0; i < n; i++) ex[i] = s[i] - base[i];
+    // tramos donde el volumen sube por encima del fondo
+    const minRun = Math.max(1, Math.round(0.8 / hop)), gapMax = Math.round(0.6 / hop), runs = [];
+    const push = (a, b) => {
+      if (b - a + 1 < minRun) return;
+      let pe = -1e9, pi = a; for (let i = a; i <= b; i++) if (ex[i] > pe) { pe = ex[i]; pi = i; }
+      runs.push({ a: a * hop, b: (b + 1) * hop, pe, pi: (pi + 0.5) * hop });
+    };
+    let a = -1, last = -1;
+    for (let i = 0; i < n; i++) {
+      if (ex[i] >= o.th) { if (a < 0) a = i; last = i; }
+      else if (a >= 0 && i - last > gapMax) { push(a, last); a = -1; }
+    }
+    if (a >= 0) push(a, last);
+    // une tramos muy cercanos (es el mismo suceso)
+    const merged = [];
+    runs.sort((x, y) => x.a - y.a).forEach(r => {
+      const m = merged[merged.length - 1];
+      if (m && r.a - m.b < 3 && r.b - m.a <= 12) { m.b = Math.max(m.b, r.b); if (r.pe > m.pe) { m.pe = r.pe; m.pi = r.pi; } } else merged.push(Object.assign({}, r));
+    });
+    const scored = merged.map(r => {
+      const d = r.b - r.a, s1 = clamp((r.pe - 3) / 15, 0, 1);
+      const s2 = d < 1 ? 0.3 : d < 2 ? 0.3 + 0.7 * (d - 1) : d <= 8 ? 1 : d <= 14 ? 1 - 0.6 * (d - 8) / 6 : 0.3;
+      let score = Math.round(100 * (0.7 * s1 + 0.3 * s2)); const long = d > 10; if (long) score = Math.round(score * 0.6);
+      return { a: r.a, b: r.b, peak: r.pi, score, dur: d, long, t0: Math.max(0, r.a - o.pre), t1: Math.min(dur, r.b + o.post) };
+    });
+    // se queda con los mejores, separados entre sí (una repetición suave justo después del gol no cuenta aparte)
+    const chosen = [];
+    scored.sort((x, y) => y.score - x.score).forEach(m => { if (chosen.length < o.max && chosen.every(c => Math.abs(c.peak - m.peak) >= o.minSep)) chosen.push(m); });
+    return chosen.sort((x, y) => x.t0 - y.t0);
+  }
+};
+
+/* ---- volumen del partido: decodifica el audio (rápido) o, si el archivo es enorme, lo escucha reproduciéndolo ---- */
+function clEnvOf(buf, hop) {
+  const h = Math.max(1, Math.round(buf.sampleRate * hop)), nch = buf.numberOfChannels, chs = [];
+  for (let c = 0; c < nch; c++) chs.push(buf.getChannelData(c));
+  const n = Math.floor(buf.length / h), env = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let s = 0; const o = i * h; for (let c = 0; c < nch; c++) { const d = chs[c]; for (let j = 0; j < h; j++) { const x = d[o + j]; s += x * x; } } env[i] = Math.sqrt(s / (h * nch)); }
+  return env;
+}
+async function clEnvByPlay(blob, hop, setLabel, signal) {
+  const url = URL.createObjectURL(blob), v = document.createElement("video");
+  v.preload = "auto"; v.playsInline = true; v.src = url;
+  const fail = new Promise((_, rej) => v.addEventListener("error", () => rej(new Error("Este navegador no puede abrir ese video. Si lo grabaste con un iPhone, prueba con Microsoft Edge o convierte el video a MP4.")), { once: true }));
+  try {
+    await Promise.race([once(v, "loadedmetadata"), fail]);
+    const dur = v.duration; if (!isFinite(dur) || dur <= 0) throw new Error("No pude leer cuánto dura el video.");
+    const actx = ac(); if (actx.state === "suspended") await actx.resume();
+    const src = actx.createMediaElementSource(v), an = actx.createAnalyser(); an.fftSize = 2048; src.connect(an);
+    const mute = actx.createGain(); mute.gain.value = 0; an.connect(mute); mute.connect(actx.destination);
+    const n = Math.ceil(dur / hop), env = new Float32Array(n), buf = new Float32Array(an.fftSize);
+    v.playbackRate = 8; await v.play();
+    await new Promise((res, rej) => {
+      const id = setInterval(() => {
+        if (signal && signal.aborted) { clearInterval(id); return rej(new DOMException("Abort", "AbortError")); }
+        an.getFloatTimeDomainData(buf); let s = 0; for (let k = 0; k < buf.length; k++) s += buf[k] * buf[k];
+        const r = Math.sqrt(s / buf.length), i = Math.min(n - 1, Math.floor(v.currentTime / hop)); if (r > env[i]) env[i] = r;
+        setLabel("Escuchando el partido " + Math.round(v.currentTime / dur * 100) + "% · deja esta pestaña abierta");
+        if (v.ended || v.currentTime >= dur - 0.3) { clearInterval(id); res(); }
+      }, 30);
+    });
+    for (let i = 1; i < n; i++) if (env[i] === 0) env[i] = env[i - 1];
+    return { env, dur, how: "play" };
+  } finally { try { v.pause(); } catch (e) {} v.removeAttribute("src"); try { v.load(); } catch (e) {} URL.revokeObjectURL(url); }
+}
+async function clEnv(blob, setLabel, signal) {
+  const hop = 0.1;
+  if (blob.size <= 600e6) {
+    try {
+      setLabel("Leyendo el audio del partido");
+      const ab = await blob.arrayBuffer();
+      const buf = await new Promise((res, rej) => { const pr = ac().decodeAudioData(ab, res, rej); if (pr && pr.then) pr.then(res, rej); });
+      return { env: clEnvOf(buf, hop), dur: buf.duration, how: "decode" };
+    } catch (e) { if (signal && signal.aborted) throw e; }
+  }
+  return await clEnvByPlay(blob, hop, setLabel, signal);
+}
+
+/* ---- datos del modo recortes ---- */
+S.cl = {};
+function clData(p) { return p.cl || (p.cl = { srcs: [], clips: [] }); }
+function clCfg(p) { const c = clData(p); if (!c.cfg) c.cfg = Object.assign({}, CL_DEF, settings().clTpl || {}); return c.cfg; }
+function clSetCfg(p, k, v) {
+  clCfg(p)[k] = v; touch(p); save(p.id, 600);
+  if (CL_TPL.includes(k)) { const t = settings().clTpl || (settings().clTpl = {}); t[k] = v; save("settings", 600); }
+}
+const clSrcIdx = (c, id) => c.srcs.findIndex(s => s.id === id);
+const clSrc = p => { const c = clData(p); return c.srcs.find(s => s.id === S.cl.src) || c.srcs[0] || null; };
+const clSelClip = p => { const c = clData(p); return c.clips.find(k => k.id === S.cl.sel) || null; };
+function clMedia(p, id) { return (S.media[p.id] || {})[id] || null; }
+function clNormFile(f) {
+  if (f.type) return f;
+  const ext = (String(f.name).match(/\.([a-z0-9]+)$/i) || [])[1];
+  const t = { mov: "video/quicktime", mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm", mkv: "video/x-matroska" }[String(ext).toLowerCase()];
+  return t ? new File([f], f.name, { type: t, lastModified: f.lastModified }) : f;
+}
+
+/* ---- buscar los momentos con el volumen guardado (instantáneo) ---- */
+function clRefind(p, srcId) {
+  const c = clData(p), cfg = clCfg(p), list = srcId ? c.srcs.filter(s => s.id === srcId) : c.srcs;
+  list.forEach(src => {
+    if (!src.env || !src.env.length) return;
+    const env = Float32Array.from(src.env, x => x / 65535);
+    const found = CLM.find(env, 0.1, { th: CL_SENS[cfg.sens].th, max: cfg.max, pre: cfg.pre, post: cfg.post });
+    c.clips = c.clips.filter(k => k.src !== src.id || !k.auto || k.edited);
+    found.forEach(f => {
+      const dup = c.clips.some(k => k.src === src.id && Math.min(k.t1, f.t1) - Math.max(k.t0, f.t0) > 0.5 * (f.t1 - f.t0));
+      if (!dup) c.clips.push({ id: uid(), src: src.id, t0: f.t0, t1: f.t1, a: f.a, b: f.b, score: f.score, long: f.long, label: "", tag: "gol", keep: f.score >= 40 && !f.long, auto: true });
+    });
+  });
+  c.clips.sort((x, y) => clSrcIdx(c, x.src) - clSrcIdx(c, y.src) || x.t0 - y.t0);
+}
+async function clAnalyze(p, ids) {
+  await runBusy("clAn", "Escuchando el partido", async (signal, setLabel) => {
+    const c = clData(p); let n = 0;
+    for (const id of ids) {
+      const src = c.srcs.find(s => s.id === id), m = clMedia(p, id); if (!src || !m || signal.aborted) continue;
+      setLabel("Analizando " + src.name);
+      try {
+        const r = await clEnv(m.blob, setLabel, signal);
+        src.dur = r.dur; src.how = r.how; src.env = Array.from(r.env, x => Math.min(65535, Math.round(x * 65535)));
+        clRefind(p, id); n++;
+      } catch (e) { if (e && e.name === "AbortError") return; toast(e && e.message ? e.message : "No pude escuchar ese video."); }
+    }
+    touch(p); save(p.id);
+    if (n) { const first = c.clips.find(k => ids.includes(k.src)); S.cl.src = ids[0]; S.cl.sel = first ? first.id : null; toast(c.clips.length ? "Encontré " + c.clips.filter(k => ids.includes(k.src)).length + " momentos" : "No encontré momentos fuertes. Prueba con “Muchos”."); }
+  });
+}
+async function clAddSources(p, files) {
+  const vids = files.map(clNormFile).filter(f => /^video\//.test(f.type));
+  if (!vids.length) { toast("Sube el video del partido (mp4, mov o webm)."); return; }
+  toast("Guardando el partido… puede tardar si es largo");
+  const ids = await addFiles(vids, { origin: "propio" });
+  const c = clData(p);
+  ids.forEach(id => { const m = (p.media || []).find(x => x.id === id); c.srcs.push({ id, name: String(m ? m.name : "Partido").replace(/\.[a-z0-9]+$/i, ""), dur: 0, env: [] }); });
+  if (!ids.length) { toast("No pude guardar el video."); return; }
+  if (!S.cl.src) S.cl.src = ids[0];
+  touch(p); save(p.id); render();
+  await clAnalyze(p, ids);
+}
+
+/* ---- pantalla 1: Partido ---- */
+function clDone(p) {
+  const c = clData(p), ok = (S.clOut && S.clOut.pid === p.id && S.clOut.items.length) || ["editado", "publicado"].includes(stageOf(p));
+  return { cpartido: c.srcs.some(s => s.env && s.env.length), crecortes: c.clips.some(k => k.keep), cexport: !!ok };
+}
+function tabCPartido(p) {
+  const c = clData(p), cfg = clCfg(p), busy = !!S.busy.clAn;
+  const rows = c.srcs.map(s => {
+    const has = s.env && s.env.length, n = c.clips.filter(k => k.src === s.id).length;
+    return '<div class="cl-src"><div class="cl-srcn"><b>' + esc(s.name) + "</b><span class=\"muted\">" + (has ? fmtDur(s.dur) + " · " + n + (n === 1 ? " momento" : " momentos") : "Sin analizar") + "</span></div>" +
+      '<button class="btn sm" data-act="' + (has ? "clRefind" : "clAnalyze") + '" data-id="' + s.id + '"' + (busy ? " disabled" : "") + ">" + (has ? "Volver a buscar" : "Analizar") + "</button>" +
+      '<button class="btn sm ghost danger" data-act="clDelSrc" data-id="' + s.id + '">Quitar</button></div>';
+  }).join("");
+  const sel = (k, vals) => '<select class="cl-sel" data-clf="' + k + '">' + vals.map(v => '<option value="' + v + '"' + (+cfg[k] === v ? " selected" : "") + ">" + v + " s</option>").join("") + "</select>";
+  return '<section class="stack"><div class="card"><h3>Tu partido</h3>' +
+    '<p class="hint">Sube la grabación del partido. La app la escucha y marca los momentos con más ruido (gol, narrador, público) para que recortes rápido. Puedes subir varios partidos para un mismo episodio.</p>' +
+    '<div class="actions"><button class="btn primary" data-act="clPick"' + (busy ? " disabled" : "") + ">" + ic("up") + (c.srcs.length ? "Agregar otro partido" : "Subir grabación del partido") + "</button></div>" +
+    busyUI("clAn") + (rows ? '<div class="cl-srcs">' + rows + "</div>" : "") + "</div>" +
+    '<div class="card"><h3>Qué tan sensible</h3>' +
+    '<div class="seg" style="width:100%">' + [1, 2, 3].map(k => '<button style="flex:1" data-act="clSens" data-v="' + k + '" class="' + (cfg.sens === k ? "on" : "") + '">' + CL_SENS[k].n + "</button>").join("") + "</div>" +
+    '<div class="cl-row" style="margin-top:12px"><label class="cl-lbl">Jugada antes del gol ' + sel("pre", [6, 8, 10, 12, 15]) + '</label><label class="cl-lbl">Celebración después ' + sel("post", [3, 4, 5, 6, 8]) + "</label></div>" +
+    '<p class="hint">“Muchos” muestra más candidatos (algunos serán falsos). Cambiar esto vuelve a buscar al instante, sin analizar otra vez. No entiende de fútbol, solo de ruido: siempre revisa tú cada recorte.</p></div>' +
+    (c.clips.length ? '<div class="actions"><button class="btn primary" data-act="tab" data-t="crecortes">Ver los ' + c.clips.length + " recortes →</button></div>" : "") +
+    '<p class="hint">Se trabaja en tu computador, sin subir nada a internet. Los videos de iPhone en formato HEVC a veces no se abren en Chrome: si pasa, prueba en Microsoft Edge o conviértelos a MP4.</p></section>';
+}
+
+/* ---- pantalla 2: Recortes ---- */
+function clPlayerEl(p) {
+  const src = clSrc(p), m = src && clMedia(p, src.id); if (!m) return null;
+  if (!S.cl.vid || S.cl.vidId !== src.id || S.cl.vidUrl !== m.url) {
+    const v = document.createElement("video"); v.className = "cl-vid"; v.controls = true; v.playsInline = true; v.preload = "auto"; v.src = m.url;
+    S.cl.vid = v; S.cl.vidId = src.id; S.cl.vidUrl = m.url;
+  }
+  return S.cl.vid;
+}
+function clEditHTML(p) {
+  const c = clData(p), k = clSelClip(p); if (!k) return '<p class="hint">Toca un recorte de la lista o un tramo de la línea de tiempo para ajustarlo.</p>';
+  const i = c.clips.indexOf(k) + 1;
+  const row = (key, label) => '<div class="cl-t"><span>' + label + '</span><div class="cl-tb"><button class="btn sm ghost" data-act="clNudge" data-k="' + key + '" data-d="-1">−1 s</button><button class="btn sm ghost" data-act="clNudge" data-k="' + key + '" data-d="-0.2">−0,2</button><b class="mono">' + clT(k[key]) + '</b><button class="btn sm ghost" data-act="clNudge" data-k="' + key + '" data-d="0.2">+0,2</button><button class="btn sm ghost" data-act="clNudge" data-k="' + key + '" data-d="1">+1 s</button></div><button class="btn sm" data-act="clSet" data-k="' + key + '">Aquí</button></div>';
+  return '<div class="lbl-row"><h3 style="margin:0">Recorte ' + i + '</h3><span class="chip">' + (k.auto ? "Puntuación " + k.score : "Manual") + (k.long ? " · muy largo, ¿música?" : "") + "</span></div>" +
+    row("t0", "Empieza") + row("a", "Gol (empieza el grito)") + row("t1", "Termina") +
+    '<div class="seg" style="width:100%;margin-top:10px">' + CL_TAGS.map(([v, l]) => '<button style="flex:1" data-act="clTag" data-v="' + v + '" class="' + (k.tag === v ? "on" : "") + '">' + l + "</button>").join("") + "</div>" +
+    '<label class="field" style="margin-top:10px"><span>Texto debajo del video (opcional)</span><input type="text" data-clf="label" value="' + esc(k.label) + '" placeholder="Ej: Gol al minuto 93" maxlength="40"></label>' +
+    '<div class="actions"><button class="btn primary" id="clPlayBtn" data-act="clPlay">' + ic("play") + 'Ver recorte</button><button class="btn" data-act="clGoal">Ver el gol</button><button class="btn ghost danger" data-act="clDel">Quitar</button></div>' +
+    '<p class="hint">Dura ' + fmtSec(clOutDur(k, clCfg(p))) + " ya exportado" + (clCfg(p).speedPre > 1 ? " (la jugada previa va a ×" + clCfg(p).speedPre + ")" : "") + ".</p>";
+}
+function clListHTML(p) {
+  const c = clData(p); if (!c.clips.length) return "";
+  return '<div class="lbl-row"><h3 style="margin:0">Todos los recortes</h3><span class="muted">' + c.clips.filter(k => k.keep).length + " de " + c.clips.length + " para usar</span></div>" +
+    c.clips.map((k, i) => {
+      const tag = (CL_TAGS.find(t => t[0] === k.tag) || CL_TAGS[0])[1], src = c.srcs.find(s => s.id === k.src);
+      return '<div class="cl-clip' + (S.cl.sel === k.id ? " on" : "") + (k.keep ? "" : " off") + '" data-act="clSel" data-id="' + k.id + '">' +
+        '<button class="cl-ck' + (k.keep ? " on" : "") + '" data-act="clKeep" data-id="' + k.id + '" aria-label="Usar este recorte">' + (k.keep ? ic("check") : "") + "</button>" +
+        '<div class="cl-cm"><b>' + (i + 1) + ". " + tag + (k.label ? " · " + esc(k.label) : "") + '</b><span class="muted mono">' + (c.srcs.length > 1 && src ? esc(src.name.slice(0, 18)) + " · " : "") + clT(k.t0) + " → " + clT(k.t1) + "</span></div>" +
+        (k.auto ? '<div class="cl-bar" title="Puntuación"><i style="width:' + k.score + '%"></i></div>' : '<span class="chip">Manual</span>') + "</div>";
+    }).join("");
+}
+function tabCRecortes(p) {
+  const c = clData(p);
+  if (!c.srcs.length || !c.srcs.some(s => s.env && s.env.length)) return '<section class="stack"><div class="empty"><p>Primero sube la grabación de un partido.</p><button class="btn primary" data-act="tab" data-t="cpartido">Ir a Partido</button></div></section>';
+  const src = clSrc(p);
+  if (!clSelClip(p)) { const f = c.clips.find(k => src && k.src === src.id) || c.clips[0]; if (f) S.cl.sel = f.id; }
+  return '<section class="stack">' +
+    (c.srcs.length > 1 ? '<div class="seg" style="width:100%;overflow:auto">' + c.srcs.map((s, i) => '<button style="flex:1;white-space:nowrap" data-act="clSrc" data-id="' + s.id + '" class="' + (src && src.id === s.id ? "on" : "") + '">Partido ' + (i + 1) + "</button>").join("") + "</div>" : "") +
+    '<div class="card"><div id="clPlayer"></div><canvas id="clTl" class="cl-tl" aria-label="Línea de tiempo del partido"></canvas>' +
+    '<div class="cl-row" style="justify-content:space-between"><span class="mono muted">Ahora: <b id="clNow" style="color:var(--fg)">0:00.0</b></span><button class="btn sm" data-act="clAdd">' + ic("plus") + "Recorte aquí</button></div>" +
+    '<p class="hint">Cada barra es el volumen del partido; los tramos marcados son momentos fuertes. Toca la línea para saltar.</p></div>' +
+    '<div class="card" id="clEdit">' + clEditHTML(p) + '</div><div id="clList" class="stack">' + clListHTML(p) + "</div></section>";
+}
+function clRefreshPanels(p) {
+  const e = $("#clEdit"), l = $("#clList"); if (e) e.innerHTML = clEditHTML(p); if (l) l.innerHTML = clListHTML(p);
+  clDrawTl(true);
+}
+function clDrawTl(force) {
+  const cv = $("#clTl"), p = cur(); if (!cv || !p || !isClips(p)) return;
+  const src = clSrc(p); if (!src || !src.env || !src.env.length) return;
+  const v = S.cl.vid, dur = src.dur || (v && v.duration) || 1, t = v ? v.currentTime : 0;
+  const key = [t.toFixed(1), S.cl.sel, clData(p).clips.length, cv.clientWidth, force ? Math.random() : 0].join("|");
+  if (!force && S.cl.tlKey === key) return; S.cl.tlKey = key;
+  const dpr = window.devicePixelRatio || 1, W = Math.max(200, cv.clientWidth || 300), H = 92;
+  if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const db = S.cl.tl && S.cl.tl.id === src.id ? S.cl.tl.v : (S.cl.tl = { id: src.id, v: Float32Array.from(src.env, x => clamp((CLM.db(x / 65535) + 60) / 60, 0, 1)) }).v;
+  const n = db.length;
+  g.fillStyle = "rgba(139,155,180,.55)";
+  for (let x = 0; x < W; x++) {
+    const a = Math.floor(x / W * n), b = Math.max(a + 1, Math.floor((x + 1) / W * n)); let m = 0; for (let i = a; i < b && i < n; i++) if (db[i] > m) m = db[i];
+    const h = Math.max(1, m * (H - 8)); g.fillRect(x, H - 4 - h, 1, h);
+  }
+  clData(p).clips.filter(k => k.src === src.id).forEach(k => {
+    const x0 = k.t0 / dur * W, x1 = k.t1 / dur * W, on = S.cl.sel === k.id;
+    g.fillStyle = k.keep ? "rgba(62,230,160,.22)" : "rgba(255,255,255,.07)"; g.fillRect(x0, 0, Math.max(2, x1 - x0), H);
+    g.fillStyle = k.keep ? "#3ee6a0" : "#8b9bb4"; g.fillRect(k.a / dur * W, 0, 2, H);
+    if (on) { g.strokeStyle = "#fff"; g.lineWidth = 2; g.strokeRect(x0 + 1, 1, Math.max(2, x1 - x0) - 2, H - 2); }
+  });
+  g.fillStyle = "#ff4d5e"; g.fillRect(t / dur * W - 1, 0, 2, H);
+}
+function clLoop() {
+  if (S.cl.raf) return;
+  const step = () => {
+    S.cl.raf = 0; const p = cur(), v = S.cl.vid;
+    if (!p || !isClips(p) || S.view !== "project" || S.tab !== "crecortes" || !v || !$("#clTl")) return;
+    const k = S.cl.loop ? clSelClip(p) : null;
+    if (k && !v.paused) {
+      if (v.currentTime >= k.t1) { v.pause(); v.playbackRate = 1; S.cl.loop = false; }
+      else { const want = v.currentTime < k.a - 1 ? clCfg(p).speedPre : 1; if (v.playbackRate !== want) v.playbackRate = want; }
+    }
+    const nw = $("#clNow"); if (nw) nw.textContent = clT(v.currentTime);
+    clDrawTl(); S.cl.raf = requestAnimationFrame(step);
+  };
+  S.cl.raf = requestAnimationFrame(step);
+}
+function clMount() {
+  const p = cur(); if (!p || !isClips(p) || S.view !== "project") return;
+  if (S.tab === "cexport") { clDrawPreview(); return; }
+  if (S.tab !== "crecortes") return;
+  const slot = $("#clPlayer"), v = clPlayerEl(p); if (!slot || !v) return;
+  if (v.parentNode !== slot) { slot.appendChild(v); }
+  S.cl.tlKey = ""; clDrawTl(true); clLoop();
+}
+function clSeek(t) { const v = S.cl.vid; if (v && isFinite(t)) { try { v.currentTime = Math.max(0, t); } catch (e) {} } }
+document.addEventListener("click", e => {
+  const cv = e.target.closest && e.target.closest("#clTl"); if (!cv) return;
+  const p = cur(), src = p && clSrc(p); if (!src) return;
+  const r = cv.getBoundingClientRect(), t = (e.clientX - r.left) / r.width * (src.dur || 1);
+  const hit = clData(p).clips.find(k => k.src === src.id && t >= k.t0 && t <= k.t1);
+  clSeek(t); S.cl.loop = false; if (hit) S.cl.sel = hit.id; clRefreshPanels(p);
+});
+
+/* ---- duración y plantilla de salida ---- */
+function clOutDur(k, cfg) {
+  const sp = cfg.speedPre > 1 ? cfg.speedPre : 1, pivot = Math.max(k.t0, Math.min(k.t1, k.a - 1));
+  return (pivot - k.t0) / sp + (k.t1 - pivot);
+}
+const clInk = hex => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ""); if (!m) return "#fff"; const n = parseInt(m[1], 16), l = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255); return l > 160 ? "#111" : "#fff"; };
+function clRR(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function clPill(c, text, cx, cy, size, bg) {
+  c.font = "800 " + size + "px 'Plus Jakarta Sans', system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+  const w = c.measureText(text).width + size * 1.4, h = size * 1.9;
+  c.fillStyle = bg; clRR(c, cx - w / 2, cy - h / 2, w, h, h / 2); c.fill();
+  c.fillStyle = clInk(bg); c.fillText(text, cx, cy + size * 0.04);
+}
+function clContain(c, im, x, y, w, h) { const r = Math.min(w / im.width, h / im.height), iw = im.width * r, ih = im.height * r; c.drawImage(im, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih); }
+function clCover(c, el, W, H) { const iw = el.videoWidth || el.naturalWidth || el.width, ih = el.videoHeight || el.naturalHeight || el.height; if (!iw || !ih) return; const r = Math.max(W / iw, H / ih); try { c.drawImage(el, (W - iw * r) / 2, (H - ih * r) / 2, iw * r, ih * r); } catch (e) {} }
+/* un cuadro de la plantilla: v = video (o imagen de prueba), o = opciones */
+function clDrawFrame(c, W, H, v, o) {
+  c.fillStyle = "#05070d"; c.fillRect(0, 0, W, H);
+  const vw = v.videoWidth || v.width, vh = v.videoHeight || v.height; if (!vw || !vh) return;
+  const font = n => "800 " + n + "px 'Plus Jakarta Sans', system-ui, sans-serif";
+  if (o.vertical) {
+    const b = o.bg, bx = b.getContext("2d"), sc = Math.max(b.width / vw, b.height / vh), sw = b.width / sc, sh = b.height / sc;
+    try { bx.drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, b.width, b.height); } catch (e) {}
+    c.imageSmoothingEnabled = true; c.drawImage(b, 0, 0, W, H); c.fillStyle = "rgba(0,0,0,.52)"; c.fillRect(0, 0, W, H);
+    const h = Math.round(W * vh / vw), y = Math.round((H - h) / 2 + H * 0.03);
+    try { c.drawImage(v, 0, y, W, h); } catch (e) {}
+    c.fillStyle = o.accent; c.fillRect(0, y - 5, W, 5); c.fillRect(0, y + h, W, 5);
+    c.textAlign = "center"; c.textBaseline = "middle"; c.lineJoin = "round";
+    let top = y - 50;
+    if (o.titulo) {
+      const size = Math.round(W * 0.095); c.font = font(size);
+      const lines = wrapLines(c, o.titulo, W * 0.9).slice(0, 2), lh = size * 1.15;
+      lines.forEach((l, i) => { const yy = y - 62 - (lines.length - 1 - i) * lh; c.lineWidth = size * 0.2; c.strokeStyle = "rgba(0,0,0,.95)"; c.strokeText(l, W / 2, yy); c.fillStyle = "#fff"; c.fillText(l, W / 2, yy); });
+      top = y - 62 - (lines.length - 1) * lh - size * 0.75;
+    }
+    if (o.franja) clPill(c, o.franja, W / 2, Math.max(150, top - 56), Math.round(W * 0.05), o.accent);
+    if (o.logo) clContain(c, o.logo, 22, 22, 96, 96);
+    if (o.label) { const size = Math.round(W * 0.06); c.font = font(size); c.lineWidth = size * 0.2; c.strokeStyle = "rgba(0,0,0,.95)"; c.strokeText(o.label, W / 2, y + h + 75); c.fillStyle = "#fff"; c.fillText(o.label, W / 2, y + h + 75); }
+  } else {
+    clCover(c, v, W, H);
+    if (o.franja) clPill(c, o.franja, 40 + (o.franja.length * 8.5 + 24), H - 62, 28, o.accent);
+    if (o.logo) clContain(c, o.logo, W - 130, 22, 108, 108);
+  }
+}
+function clDrawPreview() {
+  const cv = $("#clTplCv"), p = cur(); if (!cv || !p) return;
+  const cfg = clCfg(p), vertical = cfg.fmt === "short", W = vertical ? 360 : 640, H = vertical ? 640 : 360;
+  cv.width = W; cv.height = H;
+  let v = S.cl.vid && S.cl.vid.readyState >= 2 && S.cl.vid.videoWidth ? S.cl.vid : null;
+  if (!v) { const ph = document.createElement("canvas"); ph.width = 640; ph.height = 360; const g = ph.getContext("2d"); const gr = g.createLinearGradient(0, 0, 640, 360); gr.addColorStop(0, "#0b3d2a"); gr.addColorStop(1, "#14305c"); g.fillStyle = gr; g.fillRect(0, 0, 640, 360); g.fillStyle = "rgba(255,255,255,.35)"; g.font = "800 34px system-ui"; g.textAlign = "center"; g.fillText("TU GAMEPLAY", 320, 190); v = ph; }
+  const bg = document.createElement("canvas"); bg.width = 72; bg.height = 128;
+  const draw = logo => { clDrawFrame(cv.getContext("2d"), W, H, v, { vertical, bg, titulo: cfg.titulo, franja: cfg.franja, accent: cfg.accent, logo, label: "Texto del recorte" }); };
+  draw(S.cl.logoImg || null);
+  if (!S.cl.logoImg && (settings().clAssets || {}).logo && !S.cl.logoLoading) {
+    S.cl.logoLoading = true;
+    DB.get("blobs", "tpl:logo").then(b => b && loadImage(URL.createObjectURL(b))).then(im => { if (im) { S.cl.logoImg = im; draw(im); } }).catch(() => {}).finally(() => { S.cl.logoLoading = false; });
+  }
+}
+
+/* ---- pantalla 3: Exportar ---- */
+function clAssetRow(p, key) {
+  const info = (settings().clAssets || {})[key], [label] = CL_ASSETS[key];
+  return '<div class="cl-asset"><div class="cl-srcn"><b>' + label + '</b><span class="muted">' + (info ? esc(info.name) : "Sin archivo") + '</span></div><button class="btn sm" data-act="clTplPick" data-k="' + key + '">' + (info ? "Cambiar" : "Subir") + "</button>" + (info ? '<button class="btn sm ghost danger" data-act="clTplDel" data-k="' + key + '">Quitar</button>' : "") + "</div>";
+}
+function tabCExport(p) {
+  const c = clData(p), cfg = clCfg(p), keep = c.clips.filter(k => k.keep), busy = !!S.busy.clExp, out = S.clOut && S.clOut.pid === p.id ? S.clOut : null;
+  if (!c.clips.length) return '<section class="stack"><div class="empty"><p>Aún no hay recortes. Sube un partido y deja que la app lo escuche.</p><button class="btn primary" data-act="tab" data-t="cpartido">Ir a Partido</button></div></section>';
+  const vertical = cfg.fmt === "short";
+  const total = (cfg.join ? [keep] : keep.map(k => [k])).map(g => g.reduce((s, k) => s + clOutDur(k, cfg), 0)), all = total.reduce((s, x) => s + x, 0);
+  const tg = (k, label) => '<button class="toggle' + (cfg[k] ? " on" : "") + '" data-act="clTog" data-k="' + k + '"><span class="sw-t"></span><span>' + label + "</span></button>";
+  return '<section class="stack"><div class="card"><h3>Formato</h3>' +
+    '<div class="seg" style="width:100%"><button style="flex:1" data-act="clFmt" data-v="short" class="' + (vertical ? "on" : "") + '">Short vertical 9:16</button><button style="flex:1" data-act="clFmt" data-v="wide" class="' + (!vertical ? "on" : "") + '">Horizontal 16:9</button></div>' +
+    '<div class="seg" style="width:100%;margin-top:10px"><button style="flex:1" data-act="clJoin" data-v="0" class="' + (!cfg.join ? "on" : "") + '">Cada recorte aparte</button><button style="flex:1" data-act="clJoin" data-v="1" class="' + (cfg.join ? "on" : "") + '">Todos en un episodio</button></div></div>' +
+    '<div class="card"><h3>Plantilla</h3><div class="cl-tpl"><canvas id="clTplCv" class="cl-tplcv" aria-label="Vista previa"></canvas><div class="stack">' +
+    (vertical ? '<label class="field"><span>Título arriba</span><input type="text" data-clf="titulo" value="' + esc(cfg.titulo) + '" placeholder="Ej: ¿LLEGO A 1.ª?" maxlength="40"></label>' : "") +
+    '<label class="field"><span>Franja</span><input type="text" data-clf="franja" value="' + esc(cfg.franja) + '" placeholder="Ej: DE 4.ª A 1.ª · EP. 2" maxlength="40"></label>' +
+    '<label class="field"><span>Color</span><input type="color" data-clf="accent" value="' + esc(cfg.accent) + '" class="cl-color"></label></div></div>' +
+    clAssetRow(p, "logo") + (vertical ? clAssetRow(p, "cover") + tg("cover", "Mostrar la portada fija al inicio (0,8 s)") : "") +
+    '<p class="hint">La plantilla se guarda y se usa en todos tus videos de recortes.</p></div>' +
+    '<div class="card"><h3>Ritmo</h3><label class="cl-lbl">Jugada previa al gol a velocidad <select class="cl-sel" data-clf="speedPre">' + [1, 1.25, 1.5].map(v => '<option value="' + v + '"' + (+cfg.speedPre === v ? " selected" : "") + ">×" + v + "</option>").join("") + "</select></label>" +
+    '<p class="hint">El gol y la celebración siempre van a velocidad normal, con el sonido del juego y los narradores.</p>' + tg("fade", "Fundido corto entre recortes (sin saltos bruscos)") + "</div>" +
+    (cfg.join ? '<div class="card"><h3>Episodio</h3>' + clAssetRow(p, "intro") + clAssetRow(p, "music") + '<label class="field" style="margin-top:10px"><span>Texto de cierre (opcional, 4 s)</span><input type="text" data-clf="cierre" value="' + esc(cfg.cierre) + '" placeholder="Ej: Suscríbete para ver si llego a 1.ª" maxlength="60"></label></div>' : "") +
+    '<div class="card"><h3>Exportar</h3>' +
+    (keep.length ? "<p>" + (cfg.join ? "1 episodio" : keep.length + (keep.length === 1 ? " video" : " videos")) + " · dura ≈ " + fmtDur(all) + ' en total. Se graba en tiempo real: tarda lo mismo que dura, así que no cierres ni cambies de pestaña.</p>' : '<p class="hint">Marca al menos un recorte para usar en “Recortes”.</p>') +
+    '<div class="actions"><button class="btn primary" data-act="clExport"' + (busy || !keep.length ? " disabled" : "") + ">" + ic("film") + "Crear " + (cfg.join ? "el episodio" : keep.length > 1 ? "los " + keep.length + " videos" : "el video") + "</button></div>" + busyUI("clExp") + "</div>" +
+    (out && out.items.length ? '<div class="card"><h3>Listos</h3>' + out.items.map((it, i) => '<div class="cl-src"><div class="cl-srcn"><b>' + esc(it.name) + '</b><span class="muted">' + fmtDur(it.dur) + " · " + (it.blob.size / 1048576).toFixed(1) + ' MB</span></div><button class="btn sm primary" data-act="clOutSave" data-i="' + i + '">' + ic("dl") + 'Descargar</button><button class="btn sm" data-act="clOutShare" data-i="' + i + '">' + ic("share") + "</button></div>").join("") + '<p class="hint">Súbelos en YouTube Studio. Los Shorts son de hasta 3 minutos en vertical.</p></div>' : "") + "</section>";
+}
+
+/* ---- grabar el video (en tiempo real, como el resto de la app) ---- */
+const clSleep = ms => new Promise(r => setTimeout(r, ms));
+async function clAsset(key) {
+  const info = (settings().clAssets || {})[key]; if (!info) return null;
+  const blob = await DB.get("blobs", "tpl:" + key).catch(() => null);
+  return blob ? { blob, name: info.name, video: /^video\//.test(blob.type) } : null;
+}
+async function clRecord(p, segs, o) {
+  const actx = ac(); if (actx.state === "suspended") await actx.resume();
+  const W = o.W, H = o.H, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d");
+  const bg = document.createElement("canvas"); bg.width = 72; bg.height = 128;
+  const dest = actx.createMediaStreamDestination();
+  const stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+  const rec = new MediaRecorder(stream, { mimeType: o.mime, videoBitsPerSecond: o.vertical ? 5000000 : 6000000 });
+  const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  const cfg = o.cfg, base = { vertical: o.vertical, bg, accent: cfg.accent, titulo: o.vertical ? cfg.titulo : "", franja: cfg.franja, logo: o.logo };
+  const used = [];
+  let music = null, mgain = null;
+  if (o.musicBuf) { music = actx.createBufferSource(); music.buffer = o.musicBuf; music.loop = true; mgain = actx.createGain(); mgain.gain.value = 0; music.connect(mgain); mgain.connect(dest); music.start(); }
+  const setM = v => { if (mgain) mgain.gain.setTargetAtTime(v, actx.currentTime, 0.25); };
+  const t0 = performance.now(); let doneMs = 0; const totalMs = o.totalSec * 1000;
+  const prog = () => o.setLabel(o.what + " · " + Math.min(99, Math.round(((o.baseMs || 0) + (performance.now() - t0)) / Math.max(1, o.allMs) * 100)) + "% · no cierres la app");
+  const hold = async (ms, draw, m) => { const s = performance.now(); setM(m || 0); while (performance.now() - s < ms && !o.signal.aborted) { draw((performance.now() - s) / ms); prog(); await clSleep(33); } };
+  rec.start(500);
+  try {
+    if (o.intro) {
+      if (o.intro.video) {
+        const iv = o.intro.el; iv.currentTime = 0; const g = actx.createGain(); const ms = actx.createMediaElementSource(iv); ms.connect(g); g.connect(dest); used.push(g);
+        await iv.play().catch(() => {}); setM(0.5); const s = performance.now();
+        while (!iv.ended && performance.now() - s < 5200 && !o.signal.aborted) { clCover(c, iv, W, H); prog(); await clSleep(33); }
+        iv.pause(); try { g.disconnect(); } catch (e) {}
+      } else await hold(5000, () => { c.fillStyle = "#05070d"; c.fillRect(0, 0, W, H); clCover(c, o.intro.el, W, H); }, 0.5);
+    }
+    if (o.cover && o.coverImg) await hold(800, () => { c.fillStyle = "#05070d"; c.fillRect(0, 0, W, H); clCover(c, o.coverImg, W, H); }, 0);
+    for (const sg of segs) {
+      if (o.signal.aborted) break;
+      const e = await o.vidFor(sg.src); if (!e) continue; const v = e.v;
+      try { e.g.disconnect(); } catch (x) {} e.g.connect(dest); used.push(e.g); e.g.gain.value = 0; setM(0);
+      v.pause(); v.playbackRate = 1;
+      await new Promise(res => { const d = () => res(); v.addEventListener("seeked", d, { once: true }); try { v.currentTime = sg.t0; } catch (x) { res(); } setTimeout(d, 4000); });
+      await v.play().catch(() => {});
+      const pivot = sg.a - 1, sp = cfg.speedPre > 1 ? cfg.speedPre : 1, s0 = performance.now(), maxMs = ((sg.t1 - sg.t0) + 8) * 1000;
+      while (!o.signal.aborted) {
+        const t = v.currentTime;
+        if (t >= sg.t1 - 0.02 || v.ended || performance.now() - s0 > maxMs) break;
+        const want = t < pivot ? sp : 1; if (v.playbackRate !== want) v.playbackRate = want;
+        const f = cfg.fade ? clamp(Math.min((t - sg.t0) / 0.25, (sg.t1 - t) / 0.25), 0, 1) : 1;
+        e.g.gain.value = f;
+        clDrawFrame(c, W, H, v, Object.assign({ label: sg.label }, base));
+        if (f < 1) { c.fillStyle = "rgba(0,0,0," + (1 - f) + ")"; c.fillRect(0, 0, W, H); }
+        prog(); await clSleep(33);
+      }
+      v.pause(); e.g.gain.value = 0;
+    }
+    if (o.cierre && !o.signal.aborted) await hold(4000, () => {
+      const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#080a14"); g.addColorStop(1, cfg.accent); c.fillStyle = g; c.fillRect(0, 0, W, H);
+      c.fillStyle = "rgba(0,0,0,.45)"; c.fillRect(0, 0, W, H);
+      if (o.logo) clContain(c, o.logo, W / 2 - 80, H * 0.25, 160, 160);
+      const size = Math.round(Math.min(W, H) * 0.075); c.font = "800 " + size + "px 'Plus Jakarta Sans', system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "#fff";
+      wrapLines(c, o.cierre, W * 0.82).slice(0, 3).forEach((l, i) => c.fillText(l, W / 2, H * 0.55 + i * size * 1.25));
+    }, 0.5);
+    await clSleep(250);
+  } finally {
+    const stopped = once(rec, "stop"); try { rec.stop(); } catch (e) {} await stopped;
+    try { music && music.stop(); } catch (e) {} used.forEach(g => { try { g.disconnect(); } catch (e) {} });
+    stream.getTracks().forEach(t => t.stop());
+  }
+  if (o.signal.aborted) return null;
+  const type = o.mime.split(";")[0];
+  return { blob: new Blob(chunks, { type }), ext: type.includes("mp4") ? "mp4" : "webm", dur: (performance.now() - t0) / 1000 };
+}
+async function clExport(p) {
+  const cfg = clCfg(p), c = clData(p), keep = c.clips.filter(k => k.keep);
+  if (!keep.length) { toast("Marca al menos un recorte para usar."); return; }
+  const mime = pickVideoMime();
+  if (!mime || !HTMLCanvasElement.prototype.captureStream) { toast("Este navegador no puede crear videos. Usa Chrome actualizado."); return; }
+  S.cl.vid && S.cl.vid.pause();
+  await runBusy("clExp", "Preparando", async (signal, setLabel) => {
+    let wake = null; try { if (navigator.wakeLock) wake = await navigator.wakeLock.request("screen"); } catch (e) {}
+    const actx = ac(); if (actx.state === "suspended") await actx.resume();
+    const cache = new Map();
+    try {
+      const vertical = cfg.fmt === "short", W = vertical ? 720 : 1280, H = vertical ? 1280 : 720;
+      const A = {}; for (const k of Object.keys(CL_ASSETS)) A[k] = await clAsset(k);
+      const logo = A.logo ? await loadImage(URL.createObjectURL(A.logo.blob)).catch(() => null) : null;
+      const coverImg = vertical && cfg.cover && A.cover ? await loadImage(URL.createObjectURL(A.cover.blob)).catch(() => null) : null;
+      let intro = null;
+      if (cfg.join && A.intro) {
+        if (A.intro.video) { const iv = document.createElement("video"); iv.src = URL.createObjectURL(A.intro.blob); iv.playsInline = true; iv.preload = "auto"; await Promise.race([once(iv, "loadeddata"), clSleep(4000)]); intro = { video: true, el: iv }; }
+        else { const im = await loadImage(URL.createObjectURL(A.intro.blob)).catch(() => null); if (im) intro = { video: false, el: im }; }
+      }
+      const musicBuf = cfg.join && A.music ? await decodeBuf(A.music.blob).catch(() => null) : null;
+      const vidFor = async id => {
+        if (cache.has(id)) return cache.get(id);
+        const m = clMedia(p, id); if (!m) return null;
+        const v = document.createElement("video"); v.src = m.url; v.playsInline = true; v.preload = "auto";
+        await Promise.race([once(v, "loadeddata"), clSleep(6000)]);
+        const g = actx.createGain(); g.gain.value = 0; actx.createMediaElementSource(v).connect(g);
+        const e = { v, g }; cache.set(id, e); return e;
+      };
+      const jobs = cfg.join ? [keep] : keep.map(k => [k]);
+      const lens = jobs.map(j => j.reduce((s, k) => s + clOutDur(k, cfg), 0) + (cfg.join ? (intro ? 5 : 0) + (cfg.cierre ? 4 : 0) : (coverImg ? 0.8 : 0)));
+      const allMs = lens.reduce((s, x) => s + x, 0) * 1000; let baseMs = 0; const out = [];
+      for (let j = 0; j < jobs.length && !signal.aborted; j++) {
+        const segs = jobs[j].map(k => ({ src: k.src, t0: k.t0, t1: k.t1, a: k.a, label: k.label }));
+        const what = cfg.join ? "Creando el episodio" : "Video " + (j + 1) + " de " + jobs.length;
+        const r = await clRecord(p, segs, { W, H, vertical, mime, cfg, logo, coverImg, cover: !!coverImg, intro, musicBuf, cierre: cfg.join ? cfg.cierre : "", vidFor, signal, setLabel, what, allMs, baseMs, totalSec: lens[j] });
+        baseMs += lens[j] * 1000;
+        if (r) out.push({ name: slug(p.name + (cfg.join ? "-episodio" : "-" + (j + 1))) + (vertical && !cfg.join ? "-short" : "") + "." + r.ext, blob: r.blob, dur: r.dur });
+      }
+      if (signal.aborted) { toast("Exportación cancelada"); }
+      if (out.length) { S.clOut = { pid: p.id, items: out }; bumpStage(p, "editado"); touch(p); save(p.id); toast(out.length === 1 ? "Video listo" : out.length + " videos listos"); }
+    } finally { cache.forEach(e => { try { e.v.pause(); } catch (x) {} }); if (wake) wake.release().catch(() => {}); }
+  });
+}
+
+/* ---- acciones ---- */
+async function clAct(name, el, p) {
+  const c = clData(p), d = el.dataset, cfg = clCfg(p);
+  const upd = () => { touch(p); save(p.id); };
+  switch (name) {
+    case "clPick": $("#fileClip").click(); return true;
+    case "clAnalyze": await clAnalyze(p, d.id ? [d.id] : c.srcs.map(s => s.id)); return true;
+    case "clRefind": clRefind(p, d.id); upd(); render(); toast("Listo: " + c.clips.length + " recortes"); return true;
+    case "clSens": cfg.sens = +d.v; clSetCfg(p, "sens", +d.v); clRefind(p); upd(); render(); return true;
+    case "clDelSrc": {
+      c.srcs = c.srcs.filter(s => s.id !== d.id); c.clips = c.clips.filter(k => k.src !== d.id);
+      p.media = (p.media || []).filter(m => m.id !== d.id); const mm = clMedia(p, d.id); if (mm) { try { URL.revokeObjectURL(mm.url); } catch (e) {} delete S.media[p.id][d.id]; } DB.del("blobs", d.id).catch(() => {});
+      if (S.cl.src === d.id) { S.cl.src = null; S.cl.vid = null; } S.cl.sel = null; S.cl.tl = null; upd(); render(); return true;
+    }
+    case "clSrc": S.cl.src = d.id; S.cl.sel = null; S.cl.tl = null; render(); return true;
+    case "clSel": { S.cl.sel = d.id; const k = clSelClip(p); if (k) { if (k.src !== S.cl.src) { S.cl.src = k.src; S.cl.tl = null; render(); } else { S.cl.loop = false; clSeek(k.a - 2); clRefreshPanels(p); } } return true; }
+    case "clKeep": { const k = c.clips.find(x => x.id === d.id); if (k) { k.keep = !k.keep; k.edited = true; upd(); clRefreshPanels(p); } return true; }
+    case "clTag": { const k = clSelClip(p); if (k) { k.tag = d.v; k.edited = true; upd(); clRefreshPanels(p); } return true; }
+    case "clDel": { const k = clSelClip(p); if (k) { c.clips = c.clips.filter(x => x !== k); S.cl.sel = null; upd(); clRefreshPanels(p); } return true; }
+    case "clNudge": {
+      const k = clSelClip(p), src = clSrc(p); if (!k) return true; const dur = (src && src.dur) || 1e9;
+      k[d.k] = clamp(Math.round((k[d.k] + +d.d) * 10) / 10, 0, dur);
+      if (k.t1 - k.t0 < 1) { if (d.k === "t0") k.t0 = Math.max(0, k.t1 - 1); else k.t1 = k.t0 + 1; }
+      k.a = clamp(k.a, k.t0, k.t1); k.edited = true; upd(); clRefreshPanels(p); clSeek(k[d.k]); return true;
+    }
+    case "clSet": {
+      const k = clSelClip(p), v = S.cl.vid; if (!k || !v) return true; const t = Math.round(v.currentTime * 10) / 10;
+      if (d.k === "t0") k.t0 = Math.min(t, k.t1 - 1); else if (d.k === "t1") k.t1 = Math.max(t, k.t0 + 1); else k.a = clamp(t, k.t0, k.t1);
+      k.a = clamp(k.a, k.t0, k.t1); k.edited = true; upd(); clRefreshPanels(p); return true;
+    }
+    case "clPlay": { const k = clSelClip(p), v = S.cl.vid; if (!k || !v) return true; S.cl.loop = true; clSeek(k.t0); v.playbackRate = k.t0 < k.a - 1 ? cfg.speedPre : 1; v.play().catch(() => {}); return true; }
+    case "clGoal": { const k = clSelClip(p), v = S.cl.vid; if (!k || !v) return true; S.cl.loop = true; clSeek(Math.max(k.t0, k.a - 2)); v.playbackRate = 1; v.play().catch(() => {}); return true; }
+    case "clAdd": {
+      const v = S.cl.vid, src = clSrc(p); if (!v || !src) return true; const T = Math.round(v.currentTime * 10) / 10, dur = src.dur || v.duration || T + 10;
+      const k = { id: uid(), src: src.id, t0: Math.max(0, T - cfg.pre), t1: Math.min(dur, T + cfg.post), a: T, b: T + 3, score: 0, label: "", tag: "gol", keep: true, auto: false, edited: true };
+      c.clips.push(k); c.clips.sort((x, y) => clSrcIdx(c, x.src) - clSrcIdx(c, y.src) || x.t0 - y.t0); S.cl.sel = k.id; upd(); clRefreshPanels(p); toast("Recorte agregado. Ajusta el inicio y el final."); return true;
+    }
+    case "clFmt": clSetCfg(p, "fmt", d.v); render(); return true;
+    case "clJoin": clSetCfg(p, "join", d.v === "1"); render(); return true;
+    case "clTog": clSetCfg(p, d.k, !cfg[d.k]); render(); return true;
+    case "clTplPick": S.cl.tplKind = d.k; { const f = $("#fileTpl"); f.accept = CL_ASSETS[d.k][1]; f.click(); } return true;
+    case "clTplDel": { const a = settings().clAssets || {}; delete a[d.k]; DB.del("blobs", "tpl:" + d.k).catch(() => {}); if (d.k === "logo") S.cl.logoImg = null; save("settings", 100); render(); return true; }
+    case "clExport": await clExport(p); return true;
+    case "clOutSave": { const it = S.clOut && S.clOut.items[+d.i]; if (it) saveFile(it.name, it.blob); return true; }
+    case "clOutShare": { const it = S.clOut && S.clOut.items[+d.i]; if (it) shareFile(it.name, it.blob); return true; }
+  }
+  return false;
+}
+/* campos de texto y listas de la plantilla y de los recortes */
+function clOnField(e) {
+  const t = e.target, k = t && t.dataset && t.dataset.clf; if (!k) return;
+  const p = cur(); if (!p || !isClips(p)) return;
+  if (k === "label") { const c = clSelClip(p); if (c) { c.label = t.value.slice(0, 40); c.edited = true; touch(p); save(p.id, 600); } return; }
+  if (k === "pre" || k === "post") { clSetCfg(p, k, +t.value); if (e.type === "change") { clRefind(p); touch(p); save(p.id); render(); } return; }
+  if (k === "speedPre") { clSetCfg(p, k, +t.value); if (e.type === "change") render(); return; }
+  clSetCfg(p, k, t.value); clDrawPreview();
+}
+document.addEventListener("input", clOnField);
+document.addEventListener("change", clOnField);
+$("#fileClip").addEventListener("change", async e => {
+  const fs = [...e.target.files]; e.target.value = ""; const p = cur(); if (!fs.length || !p) return;
+  await clAddSources(p, fs); render();
+});
+$("#fileTpl").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = ""; const k = S.cl.tplKind; if (!f || !k) return;
+  try { await DB.put("blobs", "tpl:" + k, f); } catch (x) { toast("No hay espacio para guardar ese archivo."); return; }
+  const a = settings().clAssets || (settings().clAssets = {}); a[k] = { name: String(f.name).slice(0, 40) };
+  if (k === "logo") S.cl.logoImg = null; save("settings", 100); render(); toast("Guardado para todos tus videos");
+});
+
 /* ---------- acciones ---------- */
 async function act(name, el) {
   const p = cur(); const d = el.dataset;
   if (name === "fullMode") { if (!p) return; const toFull = isSimple(p), hasSc = (p.scenes || []).length > 0; p.mode = toFull ? "full" : "simple"; touch(p); save(p.id); S.sheet = null; renderSheet(); S.tab = toFull ? (hasSc ? "taller" : "guion") : (hasSc ? "sesc" : "sguion"); if (toFull && hasSc) S.tsub = "escenas"; render(); window.scrollTo(0, 0); return; }
+  if (/^cl[A-Z]/.test(name) && p && isClips(p) && await clAct(name, el, p)) return;
   if ((/^sc[A-Z]/.test(name) || name === "charAdd" || name === "charDel" || name === "newScenes") && (p || name === "newScenes") && await scAct(name, el, p)) return;
   switch (name) {
     case "loadFirst": {
@@ -3268,11 +3884,11 @@ async function act(name, el) {
     }
     case "new": {
       const mode = el.dataset.mode || (settings().fullMode === true ? "full" : "simple"), simple = mode === "simple";
-      const id = uid(); S.docs[id] = newProject(Object.assign({ mode }, simple ? { sc: { fmt: "short" } } : {})); save(id, 100);
-      S.sheet = null; renderSheet(); S.pid = id; S.view = "project"; S.tab = simple ? "sguion" : "guion"; render(); window.scrollTo(0, 0);
+      const id = uid(); S.docs[id] = newProject(Object.assign({ mode }, simple ? { sc: { fmt: "short" } } : {}, mode === "clips" ? { name: "Recortes de partido" } : {})); save(id, 100);
+      S.sheet = null; renderSheet(); S.pid = id; S.view = "project"; S.tab = simple ? "sguion" : mode === "clips" ? "cpartido" : "guion"; S.cl = {}; render(); window.scrollTo(0, 0);
       const ta = $("#f-script"); if (ta) ta.focus(); break;
     }
-    case "open": S.pid = d.id; S.view = "project"; S.tab = "guion"; render(); window.scrollTo(0, 0); break;
+    case "open": S.pid = d.id; S.view = "project"; S.tab = "guion"; S.cl = {}; render(); window.scrollTo(0, 0); break;
     case "home": Player.stop(); stopPreview(); listAudio.pause(); listPlaying = null; S.view = "home"; S.sheet = null; render(); window.scrollTo(0, 0); break;
     case "settings": S.view = "settings"; S.sheet = null; render(); window.scrollTo(0, 0); if (S.status === undefined) loadStatus().then(render); break;
     case "saveCode": { const v = ($("#f-code") || {}).value || ""; lsSet("vc_code", v.trim()); S.status = undefined; render(); await loadStatus(); render(); toast(S.status && S.status.ok ? "Conectado" : "No se pudo conectar"); break; }
@@ -3945,7 +4561,9 @@ document.addEventListener("input", e => {
   window.addEventListener("drop", async e => {
     if (!hasFiles(e)) return; e.preventDefault(); depth = 0; dz.classList.remove("on");
     if (!canDrop()) return;
-    const fs = [...e.dataTransfer.files].filter(f => /^(image|video)\//.test(f.type));
+    const dropped = [...e.dataTransfer.files];
+    if (isClips()) { await clAddSources(cur(), dropped); render(); return; }
+    const fs = dropped.filter(f => /^(image|video)\//.test(f.type));
     if (!fs.length) { toast("Solo se pueden soltar fotos y videos"); return; }
     await addFiles(fs); S.tab = "media"; render(); toast(fs.length + (fs.length === 1 ? " archivo agregado" : " archivos agregados"));
   });
