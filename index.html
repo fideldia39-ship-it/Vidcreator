@@ -479,6 +479,15 @@ p.cl-lbl{margin:12px 0 6px}
 .cl-crop input{width:100%;padding:8px 22px 8px 8px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:inherit;font:inherit;font-size:15px}
 .cl-crop i{position:absolute;right:8px;bottom:9px;font-style:normal;font-size:13px}
 @media (max-width:420px){.cl-crops{grid-template-columns:repeat(2,1fr)}}
+.cl-cands{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cl-cand{display:flex;flex-direction:column;gap:4px;padding:4px;border-radius:12px;border:2px solid transparent;background:var(--surface-2);color:var(--fg);font:inherit;font-size:12px;cursor:pointer;text-align:left}
+.cl-cand img,.cl-cand-ph{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:var(--line)}
+.cl-cand.on{border-color:var(--accent)}
+.cl-cand span{padding:0 4px 2px;color:var(--muted)}
+.cl-thcv{display:block;width:100%;height:auto;border-radius:12px;background:#000}
+.cl-thv{display:grid;grid-template-columns:minmax(0,200px) 1fr;gap:14px;align-items:start}
+.cl-thcv.v{max-width:200px}
+@media (max-width:420px){.cl-cands{grid-template-columns:repeat(2,1fr)}.cl-thv{grid-template-columns:140px 1fr}}
 </style>
 </head>
 <body>
@@ -492,13 +501,14 @@ p.cl-lbl{margin:12px 0 6px}
 <input type="file" id="fileClip" accept="video/*,.mov,.mp4,.m4v,.webm,.mkv" multiple hidden>
 <input type="file" id="fileTpl" hidden>
 <input type="file" id="fileThumb" accept="image/*" hidden>
+<input type="file" id="fileThumb" accept="image/*" hidden>
 <input type="file" id="fileAudio" accept="audio/*,video/*" hidden>
 <input type="file" id="fileBackup" hidden>
 <input type="file" id="fileMusic" accept="audio/*" hidden>
 
 <script>
 "use strict";
-const APP_VERSION = "2.5.0";
+const APP_VERSION = "2.6.0";
 /* =========================================================
    VidCreator — app instalable (PWA)
    Datos en el teléfono (IndexedDB). IA y voces IA vía /api (Vercel).
@@ -1875,7 +1885,7 @@ function viewProject(p) {
   const done = clips ? clDone(p) : simple ? Object.assign(simpleDone(p), { empaque: !!stepDone(p, a).empaque }) : stepDone(p, a);
   const tabs = curTabs().map(([k, l], i) => '<button class="tab' + (S.tab === k ? " on" : "") + (done[k] ? " ok" : "") + '" data-act="tab" data-t="' + k + '"><span class="tn">' + (done[k] ? ic("check") : i + 1) + "</span>" + l + "</button>").join("");
   const body = simple && S.tab === "guion" ? '<section class="stack"><button class="btn ghost" data-act="tab" data-t="sguion">← Volver al guion</button></section>' + tabOrig(p, a)
-    : ({ guion: tabGuionW, voz: tabVoz, media: tabMedia, empaque: tabEmpaqueW, taller: tabTallerW, sguion: tabSGuion, sesc: tabSEsc, svideo: tabSVideo, cpartido: tabCPartido, crecortes: tabCRecortes, cexport: tabCExport }[S.tab] || tabGuionW)(p, a);
+    : ({ guion: tabGuionW, voz: tabVoz, media: tabMedia, empaque: tabEmpaqueW, taller: tabTallerW, sguion: tabSGuion, sesc: tabSEsc, svideo: tabSVideo, cpartido: tabCPartido, crecortes: tabCRecortes, cmini: tabCMini, cexport: tabCExport }[S.tab] || tabGuionW)(p, a);
   return '<header class="top"><button class="icon" data-act="home" aria-label="Volver">' + ic("back") + "</button>" +
     '<input class="pname" id="f-name" data-field="name" value="' + esc(p.name) + '" aria-label="Nombre del video">' +
     '<button class="icon" data-act="menu" aria-label="Más opciones">' + ic("more") + "</button></header>" +
@@ -3298,7 +3308,7 @@ const FIRST_SHOTS = [{"seccion": "GANCHO", "fuente": "texto", "toma": "Texto gra
 /* ====================== RECORTES DE PARTIDO (modo "clips") ====================== */
 /* La app escucha la grabación, busca los momentos con más ruido (gol, narrador, público),
    los muestra como recortes que se ajustan a mano y los exporta en vertical u horizontal. */
-const CLIP_TABS = [["cpartido", "Partido"], ["crecortes", "Recortes"], ["cexport", "Exportar"]];
+const CLIP_TABS = [["cpartido", "Partido"], ["crecortes", "Recortes"], ["cmini", "Miniatura"], ["cexport", "Exportar"]];
 const CL_SENS = { 1: { n: "Pocos", th: 9 }, 2: { n: "Normal", th: 6 }, 3: { n: "Muchos", th: 4 } };
 const CL_TAGS = [["gol", "Mi gol"], ["rival", "Gol rival"], ["jugada", "Jugada"], ["otro", "Otro"]];
 const CL_ASSETS = { logo: ["Logo del canal", "image/*"], cover: ["Portada fija de los Shorts", "image/*"], intro: ["Intro del episodio (≈5 s)", "image/*,video/*"], music: ["Música (suena solo en la intro y el cierre)", "audio/*"] };
@@ -3473,7 +3483,7 @@ async function clAddSources(p, files) {
 /* ---- pantalla 1: Partido ---- */
 function clDone(p) {
   const c = clData(p), ok = (S.clOut && S.clOut.pid === p.id && S.clOut.items.length) || ["editado", "publicado"].includes(stageOf(p));
-  return { cpartido: c.srcs.some(s => s.env && s.env.length), crecortes: c.clips.some(k => k.keep), cexport: !!ok };
+  return { cpartido: c.srcs.some(s => s.env && s.env.length), crecortes: c.clips.some(k => k.keep), cmini: !!(c.th && c.th.made), cexport: !!ok };
 }
 function tabCPartido(p) {
   const c = clData(p), cfg = clCfg(p), busy = !!S.busy.clAn;
@@ -3514,6 +3524,7 @@ function clEditHTML(p) {
     '<div class="seg" style="width:100%;margin-top:10px">' + CL_TAGS.map(([v, l]) => '<button style="flex:1" data-act="clTag" data-v="' + v + '" class="' + (k.tag === v ? "on" : "") + '">' + l + "</button>").join("") + "</div>" +
     '<label class="field" style="margin-top:10px"><span>Texto debajo del video (opcional)</span><input type="text" data-clf="label" value="' + esc(k.label) + '" placeholder="Ej: Gol al minuto 93" maxlength="40"></label>' +
     '<div class="actions"><button class="btn primary" id="clPlayBtn" data-act="clPlay">' + ic("play") + 'Ver recorte</button><button class="btn" data-act="clGoal">Ver el gol</button><button class="btn ghost danger" data-act="clDel">Quitar</button></div>' +
+    '<button class="btn sm ghost" data-act="clThHere">' + ic("image") + "Usar este cuadro en la miniatura</button>" +
     '<p class="hint">Dura ' + fmtSec(clOutDur(k, clCfg(p))) + " ya exportado" + (clCfg(p).speedPre > 1 ? " (la jugada previa va a ×" + clCfg(p).speedPre + ")" : "") + ".</p>";
 }
 function clListHTML(p) {
@@ -3585,6 +3596,7 @@ function clLoop() {
 function clMount() {
   const p = cur(); if (!p || !isClips(p) || S.view !== "project") return;
   if (S.tab === "cexport") { clDrawPreview(); return; }
+  if (S.tab === "cmini") { clThMount(); return; }
   if (S.tab !== "crecortes") return;
   const slot = $("#clPlayer"), v = clPlayerEl(p); if (!slot || !v) return;
   if (v.parentNode !== slot) { slot.appendChild(v); }
@@ -3681,6 +3693,163 @@ function clAssetRow(p, key) {
   const info = (settings().clAssets || {})[key], [label] = CL_ASSETS[key];
   return '<div class="cl-asset"><div class="cl-srcn"><b>' + label + '</b><span class="muted">' + (info ? esc(info.name) : "Sin archivo") + '</span></div><button class="btn sm" data-act="clTplPick" data-k="' + key + '">' + (info ? "Cambiar" : "Subir") + "</button>" + (info ? '<button class="btn sm ghost danger" data-act="clTplDel" data-k="' + key + '">Quitar</button>' : "") + "</div>";
 }
+/* ---- pantalla: Miniatura y portada ---- */
+const CL_TH_DEF = { src: null, t: 0, img: false, l1: "", l2: "", col: "#FFD23F", pos: "abajo", zoom: 1, pop: true, franja: true, logo: true, vlay: "recorte", made: false };
+const CL_TH_IDEAS = ["¡QUÉ GOLAZO!", "¿SUBO A 1.ª?", "REMONTADA", "GOL AL ÚLTIMO MINUTO", "NO LO PUEDO CREER", "PARTIDO DE INFARTO"];
+function clTh(p) { const c = clData(p); if (!c.th) c.th = Object.assign({}, CL_TH_DEF); return c.th; }
+/* toma un cuadro del partido (uno a la vez, con un video oculto) */
+function clGrab(p, srcId, t, maxW) {
+  const job = async () => {
+    const m = clMedia(p, srcId); if (!m || !m.url) return null;
+    let v = S.cl.grabV;
+    if (!v) { v = S.cl.grabV = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; }
+    if (v.dataset.src !== srcId) { v.src = m.url; v.dataset.src = srcId; await Promise.race([once(v, "loadeddata"), clSleep(6000)]); }
+    const tt = Math.max(0, Math.min(t, (isFinite(v.duration) ? v.duration : t + 1) - 0.05));
+    if (Math.abs(v.currentTime - tt) > 0.01 || v.readyState < 2) await new Promise(res => { const d = () => res(); v.addEventListener("seeked", d, { once: true }); try { v.currentTime = tt; } catch (e) { res(); } setTimeout(d, 3000); });
+    const vw = v.videoWidth, vh = v.videoHeight; if (!vw || !vh) return null;
+    const s = maxW ? Math.min(1, maxW / vw) : 1, cv = document.createElement("canvas"); cv.width = Math.round(vw * s); cv.height = Math.round(vh * s);
+    try { cv.getContext("2d").drawImage(v, 0, 0, cv.width, cv.height); } catch (e) { return null; }
+    return cv;
+  };
+  const q = (S.cl.grabQ || Promise.resolve()).then(job, job); S.cl.grabQ = q.catch(() => null); return q;
+}
+/* brillo promedio (0-255) de un cuadro chico */
+function clLum(cv) {
+  try { const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let s = 0, n = 0; for (let i = 0; i < d.length; i += 64) { s += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; n++; } return n ? s / n : 0; } catch (e) { return 255; }
+}
+/* cuadros sugeridos: el disparo, el grito y la celebración de cada gol */
+function clThCands(p) {
+  const c = clData(p), keep = c.clips.filter(k => k.keep), list = (keep.length ? keep : c.clips).slice(0, 4), out = [];
+  list.forEach((k, i) => [[-0.4, "Disparo"], [2, "Grito"], [4.5, "Celebración"]].forEach(([d, l]) => {
+    const t = clamp(k.a + d, k.t0, Math.max(k.t0, k.t1 - 0.1)); out.push({ src: k.src, t: Math.round(t * 10) / 10, lo: k.t0, hi: k.t1, label: (list.length > 1 ? "Gol " + (i + 1) + " · " : "") + l });
+  }));
+  return out;
+}
+async function clThFrame(p) {
+  const th = clTh(p);
+  if (th.img) {
+    if (S.cl.thImg && S.cl.thImg.pid === p.id) return S.cl.thImg.im;
+    const b = await DB.get("blobs", "clthimg:" + p.id).catch(() => null); if (!b) return null;
+    const im = await loadImage(URL.createObjectURL(b)).catch(() => null); if (im) S.cl.thImg = { pid: p.id, im }; return im;
+  }
+  if (!th.src) return null;
+  const key = p.id + "|" + th.src + "|" + th.t;
+  if (S.cl.thF && S.cl.thF.key === key) return S.cl.thF.cv;
+  const cv = await clGrab(p, th.src, th.t, 1920); if (cv) S.cl.thF = { key, cv }; return cv;
+}
+const clThLogo = async () => {
+  if (S.cl.logoImg) return S.cl.logoImg;
+  if (!(settings().clAssets || {}).logo) return null;
+  const b = await DB.get("blobs", "tpl:logo").catch(() => null); if (!b) return null;
+  const im = await loadImage(URL.createObjectURL(b)).catch(() => null); if (im) S.cl.logoImg = im; return im;
+};
+function clThDraw(c, W, H, fr, th, cfg, logo, vertical, preview) {
+  c.save(); c.fillStyle = "#05070d"; c.fillRect(0, 0, W, H);
+  const fw = fr ? (fr.naturalWidth || fr.width) : 0, fh = fr ? (fr.naturalHeight || fr.height) : 0, z = clamp(+th.zoom || 1, 1, 2);
+  const pop = th.pop && "filter" in c, k = vertical ? W / 1080 : W / 1280;
+  if (fw && fh) {
+    if (vertical && th.vlay === "partido") {
+      const b = document.createElement("canvas"); b.width = 54; b.height = 96; const bx = b.getContext("2d"), s0 = Math.max(54 / fw, 96 / fh);
+      bx.drawImage(fr, (54 - fw * s0) / 2, (96 - fh * s0) / 2, fw * s0, fh * s0);
+      if ("filter" in c) c.filter = "blur(" + Math.round(18 * k) + "px)"; c.drawImage(b, -40 * k, -40 * k, W + 80 * k, H + 80 * k); c.filter = "none";
+      c.fillStyle = "rgba(0,0,0,.45)"; c.fillRect(0, 0, W, H);
+      const zw = fw / z, h = Math.round(W * fh / zw), y = Math.round((H - h) / 2);
+      if (pop) c.filter = "contrast(1.12) saturate(1.3)"; c.drawImage(fr, (fw - zw) / 2, 0, zw, fh, 0, y, W, h); c.filter = "none";
+      c.fillStyle = th.col; c.fillRect(0, y - 6 * k, W, 6 * k); c.fillRect(0, y + h, W, 6 * k);
+    } else {
+      const r = Math.max(W / fw, H / fh) * z, dw = fw * r, dh = fh * r;
+      if (pop) c.filter = "contrast(1.12) saturate(1.3)"; c.drawImage(fr, (W - dw) / 2, (H - dh) / 2, dw, dh); c.filter = "none";
+    }
+  } else {
+    const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#0b3d2a"); g.addColorStop(1, "#14305c"); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  }
+  // zona del texto: de arriba o de abajo, con sombra para que se lea
+  const top = th.pos === "arriba", safeT = vertical ? H * 0.16 : 0, safeB = vertical ? H * 0.84 : H;
+  const g = c.createLinearGradient(0, top ? 0 : H, 0, top ? H * 0.6 : H * 0.4);
+  g.addColorStop(0, "rgba(0,0,0,.78)"); g.addColorStop(1, "rgba(0,0,0,0)"); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  const l1 = String(th.l1 || "").toUpperCase(), l2 = String(th.l2 || "").toUpperCase();
+  const show1 = l1 || (preview ? "ESCRIBE TU TEXTO" : ""), mw = W * 0.9;
+  const f1 = show1 ? fitText(c, show1, mw, Math.round((vertical ? 190 : 150) * k), Math.round(60 * k), 2) : null;
+  const f2 = l2 ? fitText(c, l2, mw, Math.round((vertical ? 150 : 118) * k), Math.round(50 * k), 1) : null;
+  const h1 = f1 ? f1.lines.length * f1.size * 1.02 : 0, h2 = f2 ? f2.size * 1.06 : 0, gap = f1 && f2 ? 10 * k : 0, tot = h1 + gap + h2;
+  let y = top ? safeT + (vertical ? 40 : 46) * k : safeB - (vertical ? 40 : 40) * k - tot;
+  if (top && cfg.franja && th.franja && !vertical) y += 84 * k;
+  const x = W / 2;
+  if (f1) { c.globalAlpha = l1 ? 1 : 0.45; y += drawLines(c, f1, x, y, "center", "#ffffff", "rgba(0,0,0,.92)") + gap; c.globalAlpha = 1; }
+  if (f2) drawLines(c, f2, x, y, "center", th.col, "rgba(0,0,0,.92)");
+  if (cfg.franja && th.franja) { const size = Math.round(34 * k), fy = top ? (vertical ? safeT - 70 * k : 54 * k) : (vertical ? safeT + 10 * k : 54 * k); clPill(c, cfg.franja, W / 2, Math.max(size * 1.2, fy), size, cfg.accent || th.col); }
+  if (logo && th.logo) { const s = (vertical ? 150 : 120) * k; clContain(c, logo, W - s - 26 * k, (vertical ? safeT - s - 20 * k : 26 * k), s, s); }
+  if (preview && vertical) { c.setLineDash([18 * k, 14 * k]); c.strokeStyle = "rgba(255,255,255,.55)"; c.lineWidth = 3 * k; c.strokeRect(6 * k, (H - W * 1.25) / 2, W - 12 * k, W * 1.25); c.setLineDash([]); }
+  c.restore();
+}
+async function clThCanvas(p, vertical, preview, fr) {
+  const th = clTh(p), cfg = clCfg(p), W = vertical ? 1080 : 1280, H = vertical ? 1920 : 720;
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  if (fr === undefined) fr = await clThFrame(p);
+  clThDraw(cv.getContext("2d"), W, H, fr, th, cfg, await clThLogo(), vertical, preview);
+  return cv;
+}
+async function clThJpeg(cv) { for (const q of [0.92, 0.85, 0.75, 0.6]) { const b = await toBlob(cv, "image/jpeg", q); if (b && b.size < 1.9 * 1048576) return b; } return toBlob(cv, "image/jpeg", 0.5); }
+async function clThPreview() {
+  const p = cur(); if (!p || !isClips(p) || S.tab !== "cmini") return;
+  const a = $("#clThH"), b = $("#clThV"); if (!a && !b) return;
+  const th = clTh(p), cfg = clCfg(p), fr = await clThFrame(p), logo = await clThLogo();
+  if (a) clThDraw(a.getContext("2d"), 1280, 720, fr, th, cfg, logo, false, true);
+  if (b) clThDraw(b.getContext("2d"), 1080, 1920, fr, th, cfg, logo, true, true);
+}
+async function clThMount() {
+  const p = cur(); if (!p) return;
+  clThPreview();
+  const list = clThCands(p), key = p.id + "|" + list.map(x => x.src + "@" + x.t).join(",");
+  if (S.cl.cands && S.cl.cands.key === key) return;
+  const cands = S.cl.cands = { key, items: list.map(x => Object.assign({}, x)) };
+  for (const it of cands.items) {
+    if (S.cl.cands !== cands) return;
+    const t0 = it.t; let cv = await clGrab(p, it.src, it.t, 320); if (!cv) continue;
+    // si el cuadro sale negro (cambio de cámara, fundido), busca uno cercano con imagen
+    if (clLum(cv) < 28) {
+      it.dark = true;
+      for (const dd of [0.8, -0.8, 1.6, -1.6, -2.4, 2.4, -3.2]) {
+        const t = Math.round(clamp(t0 + dd, it.lo, it.hi) * 10) / 10; if (t === it.t) continue;
+        const c2 = await clGrab(p, it.src, t, 320); if (c2 && clLum(c2) >= 28) { cv = c2; it.t = t; it.dark = false; break; }
+      }
+    }
+    it.url = cv.toDataURL("image/jpeg", 0.8);
+    const el = document.querySelector('[data-act="clThPick"][data-src="' + it.src + '"][data-t="' + t0 + '"]');
+    if (el) { el.dataset.t = it.t; el.innerHTML = '<img src="' + it.url + '" alt=""><span>' + esc(it.label) + "</span>"; }
+  }
+}
+function tabCMini(p) {
+  const c = clData(p), th = clTh(p), cfg = clCfg(p);
+  if (!c.clips.length) return '<section class="stack"><div class="empty"><p>Primero sube un partido y elige tus recortes: de ahí salen los cuadros para la miniatura.</p><button class="btn primary" data-act="tab" data-t="cpartido">Ir a Partido</button></div></section>';
+  const cands = S.cl.cands && S.cl.cands.key.startsWith(p.id + "|") ? S.cl.cands.items : clThCands(p);
+  const grid = cands.map(x => '<button class="cl-cand' + (!th.img && th.src === x.src && Math.abs(th.t - x.t) < 0.05 ? " on" : "") + '" data-act="clThPick" data-src="' + x.src + '" data-t="' + x.t + '">' + (x.url ? '<img src="' + x.url + '" alt="">' : '<i class="cl-cand-ph"></i>') + "<span>" + esc(x.label) + "</span></button>").join("");
+  const seg = (k, opts) => '<div class="seg" style="width:100%">' + opts.map(([v, l]) => '<button style="flex:1" data-act="clThOpt" data-k="' + k + '" data-v="' + v + '" class="' + (String(th[k]) === String(v) ? "on" : "") + '">' + l + "</button>").join("") + "</div>";
+  const tg = (k, label) => '<button class="toggle' + (th[k] ? " on" : "") + '" data-act="clThTog" data-k="' + k + '"><span class="sw-t"></span><span>' + label + "</span></button>";
+  const has = th.img || th.src;
+  return '<section class="stack">' +
+    '<div class="card"><h3>1. Elige el cuadro</h3><p class="hint">Sugerencias de cada gol: el disparo, el grito y la celebración. Las caras de la celebración suelen llamar más la atención.</p>' +
+    '<div class="cl-cands">' + grid + "</div>" +
+    (has && !th.img ? '<div class="cl-row" style="margin-top:10px;justify-content:center"><button class="btn sm ghost" data-act="clThNudge" data-d="-0.5">−0,5 s</button><span class="mono">' + clT(th.t) + '</span><button class="btn sm ghost" data-act="clThNudge" data-d="0.5">+0,5 s</button></div>' : "") +
+    '<div class="actions"><button class="btn" data-act="clThUp">' + ic("up") + (th.img ? "Cambiar mi imagen" : "Usar otra imagen") + "</button></div>" +
+    '<p class="hint">También puedes ir a “Recortes”, pausar donde quieras y tocar “Usar este cuadro en la miniatura”.</p></div>' +
+    '<div class="card"><h3>2. Texto</h3>' +
+    '<label class="field"><div class="lbl-row"><span>Texto grande</span><span class="mono muted" id="clThWc">' + wordsOf(th.l1) + ' / 4 palabras</span></div><input type="text" data-clth="l1" value="' + esc(th.l1) + '" placeholder="Ej: ¡QUÉ GOLAZO!" maxlength="40"></label>' +
+    '<div class="chips">' + CL_TH_IDEAS.map(t => '<button class="chipbtn" data-act="clThIdea" data-v="' + esc(t) + '">' + esc(t) + "</button>").join("") + "</div>" +
+    '<label class="field" style="margin-top:10px"><span>Texto de color (opcional)</span><input type="text" data-clth="l2" value="' + esc(th.l2) + '" placeholder="Ej: MINUTO 93" maxlength="30"></label>' +
+    '<div class="field"><span>Color</span><div class="chips">' + COLORS.map(col => '<button class="sw' + (th.col === col ? " on" : "") + '" style="background:' + col + '" data-act="clThOpt" data-k="col" data-v="' + col + '" aria-label="Color ' + col + '"></button>').join("") + "</div></div>" +
+    '<p class="cl-lbl">Posición del texto</p>' + seg("pos", [["arriba", "Arriba"], ["abajo", "Abajo"]]) +
+    '<p class="cl-lbl">Acercar</p>' + seg("zoom", [["1", "Normal"], ["1.25", "Más cerca"], ["1.5", "Muy cerca"]]) +
+    tg("pop", "Colores más vivos") + (cfg.franja ? tg("franja", "Mostrar la franja “" + esc(cfg.franja) + "”") : "") + ((settings().clAssets || {}).logo ? tg("logo", "Mostrar mi logo") : "") + "</div>" +
+    '<div class="card"><h3>3. Miniatura del video (16:9)</h3><canvas id="clThH" class="cl-thcv" width="1280" height="720" aria-label="Miniatura 16:9"></canvas>' +
+    '<div class="actions"><button class="btn primary" data-act="clThDl" data-k="h"' + (has ? "" : " disabled") + ">" + ic("dl") + 'Descargar miniatura</button><button class="btn" data-act="clThVar"' + (has ? "" : " disabled") + ">" + ic("image") + "3 versiones para probar</button></div>" +
+    '<p class="hint">1280 × 720 en JPG de menos de 2 MB, lo que pide YouTube. Con las 3 versiones (mismo texto, distinto cuadro) usa “Probar y comparar” en YouTube Studio; esa prueba no está disponible para Shorts.</p></div>' +
+    '<div class="card"><h3>4. Portada del Short (9:16)</h3><div class="cl-thv"><canvas id="clThV" class="cl-thcv v" width="1080" height="1920" aria-label="Portada vertical"></canvas><div class="stack">' +
+    '<p class="cl-lbl" style="margin-top:0">Diseño</p>' + seg("vlay", [["recorte", "Imagen completa"], ["partido", "Partido con fondo"]]) +
+    '<p class="hint">La línea punteada es la zona que YouTube muestra en el inicio (4:5). Deja el texto y lo importante adentro; la línea no sale en la imagen.</p>' +
+    '<div class="actions"><button class="btn primary" data-act="clThDl" data-k="v"' + (has ? "" : " disabled") + ">" + ic("dl") + "Descargar portada</button></div></div></div>" +
+    '<p class="hint">Si en Exportar está activa la portada fija, el Short empieza con esta portada. Para subirla como portada: YouTube Studio → Contenido → Shorts → lápiz → Miniatura. Necesitas el canal verificado.</p></div></section>';
+}
 function tabCExport(p) {
   const c = clData(p), cfg = clCfg(p), keep = c.clips.filter(k => k.keep), busy = !!S.busy.clExp, out = S.clOut && S.clOut.pid === p.id ? S.clOut : null;
   if (!c.clips.length) return '<section class="stack"><div class="empty"><p>Aún no hay recortes. Sube un partido y deja que la app lo escuche.</p><button class="btn primary" data-act="tab" data-t="cpartido">Ir a Partido</button></div></section>';
@@ -3694,7 +3863,7 @@ function tabCExport(p) {
     (vertical ? '<label class="field"><span>Título arriba</span><input type="text" data-clf="titulo" value="' + esc(cfg.titulo) + '" placeholder="Ej: ¿LLEGO A 1.ª?" maxlength="40"></label>' : "") +
     '<label class="field"><span>Franja</span><input type="text" data-clf="franja" value="' + esc(cfg.franja) + '" placeholder="Ej: DE 4.ª A 1.ª · EP. 2" maxlength="40"></label>' +
     '<label class="field"><span>Color</span><input type="color" data-clf="accent" value="' + esc(cfg.accent) + '" class="cl-color"></label></div></div>' +
-    clAssetRow(p, "logo") + (vertical ? clAssetRow(p, "cover") + tg("cover", "Mostrar la portada fija al inicio (0,8 s)") : "") +
+    clAssetRow(p, "logo") + (vertical ? clAssetRow(p, "cover") + tg("cover", "Mostrar la portada fija al inicio (0,8 s)") + (clData(p).th && (clData(p).th.src || clData(p).th.img) ? '<p class="hint">Se usa la portada que hiciste en “Miniatura”.</p>' : "") : "") +
     '<p class="hint">La plantilla se guarda y se usa en todos tus videos de recortes.</p></div>' +
     clQualityHTML(cfg, vertical) +
     '<div class="card"><h3>Ritmo</h3><label class="cl-lbl">Jugada previa al gol a velocidad <select class="cl-sel" data-clf="speedPre">' + [1, 1.25, 1.5].map(v => '<option value="' + v + '"' + (+cfg.speedPre === v ? " selected" : "") + ">×" + v + "</option>").join("") + "</select></label>" +
@@ -3964,7 +4133,10 @@ async function clExport(p) {
       if (hd && cfg.fps === "auto") { try { const m0 = clMedia(p, keep[0].src); const inp = new MB.Input({ source: new MB.BlobSource(m0.blob), formats: [MB.MP4, MB.QTFF, MB.WEBM, MB.MATROSKA] }); const vt = await inp.getPrimaryVideoTrack(); const st = await vt.computePacketStats(120); if (st.averagePacketRate > 45) fps = 60; inp.dispose && inp.dispose(); } catch (e) {} }
       const A = {}; for (const k of Object.keys(CL_ASSETS)) A[k] = await clAsset(k);
       const logo = A.logo ? await loadImage(URL.createObjectURL(A.logo.blob)).catch(() => null) : null;
-      const coverImg = vertical && cfg.cover && A.cover ? await loadImage(URL.createObjectURL(A.cover.blob)).catch(() => null) : null;
+      const th0 = clData(p).th;
+      let coverImg = null;
+      if (vertical && cfg.cover && th0 && (th0.src || th0.img)) coverImg = await clThCanvas(p, true, false).catch(() => null);
+      if (!coverImg && vertical && cfg.cover && A.cover) coverImg = await loadImage(URL.createObjectURL(A.cover.blob)).catch(() => null);
       let intro = null;
       if (cfg.join && A.intro) {
         if (A.intro.video) { const iv = document.createElement("video"); iv.src = URL.createObjectURL(A.intro.blob); iv.playsInline = true; iv.preload = "auto"; await Promise.race([once(iv, "loadeddata"), clSleep(4000)]); intro = { video: true, el: iv, blob: A.intro.blob }; }
@@ -4051,6 +4223,28 @@ async function clAct(name, el, p) {
     case "clTplPick": S.cl.tplKind = d.k; { const f = $("#fileTpl"); f.accept = CL_ASSETS[d.k][1]; f.click(); } return true;
     case "clTplDel": { const a = settings().clAssets || {}; delete a[d.k]; DB.del("blobs", "tpl:" + d.k).catch(() => {}); if (d.k === "logo") S.cl.logoImg = null; save("settings", 100); render(); return true; }
     case "clExport": await clExport(p); return true;
+    case "clThPick": { const th = clTh(p); th.src = d.src; th.t = +d.t; th.img = false; touch(p); save(p.id); render(); return true; }
+    case "clThNudge": { const th = clTh(p); if (!th.src) return true; const src = c.srcs.find(x => x.id === th.src); th.t = Math.round(clamp(th.t + (+d.d || 0), 0, (src && src.dur) || 1e9) * 10) / 10; touch(p); save(p.id); render(); return true; }
+    case "clThHere": { const v = S.cl.vid, src = clSrc(p); if (!v || !src) { toast("Abre un partido en Recortes primero."); return true; } const th = clTh(p); th.src = src.id; th.t = Math.round(v.currentTime * 10) / 10; th.img = false; touch(p); save(p.id); toast("Listo: ese cuadro va en la miniatura"); return true; }
+    case "clThUp": $("#fileThumb").click(); return true;
+    case "clThIdea": { const th = clTh(p); th.l1 = d.v; touch(p); save(p.id); render(); return true; }
+    case "clThOpt": { const th = clTh(p); th[d.k] = d.k === "zoom" ? +d.v : d.v; touch(p); save(p.id); render(); return true; }
+    case "clThTog": { const th = clTh(p); th[d.k] = !th[d.k]; touch(p); save(p.id); render(); return true; }
+    case "clThDl": {
+      const vert = d.k === "v", cv = await clThCanvas(p, vert, false); const b = await clThJpeg(cv); if (!b) { toast("No se pudo crear la imagen."); return true; }
+      saveFile(slug(p.name) + (vert ? "-portada-short" : "-miniatura") + ".jpg", b); const th = clTh(p); th.made = true; touch(p); save(p.id); render(); return true;
+    }
+    case "clThVar": {
+      const th = clTh(p), saved = { src: th.src, t: th.t, img: th.img }, cands = ((S.cl.cands && S.cl.cands.key.startsWith(p.id + "|")) ? S.cl.cands.items.filter(x => x.url && !x.dark) : clThCands(p)).filter(x => !(x.src === th.src && Math.abs(x.t - th.t) < 0.05));
+      const pick = [saved]; for (const x of cands.filter(x => /Celebración|Grito/.test(x.label)).concat(cands)) { if (pick.length >= 3) break; if (!pick.some(y => y.src === x.src && Math.abs(y.t - x.t) < 0.05)) pick.push({ src: x.src, t: x.t, img: false }); }
+      try {
+        for (let i = 0; i < pick.length; i++) {
+          Object.assign(th, pick[i]); const cv = await clThCanvas(p, false, false); const b = await clThJpeg(cv);
+          if (b) saveFile(slug(p.name) + "-miniatura-" + "abc"[i] + ".jpg", b); await clSleep(400);
+        }
+      } finally { Object.assign(th, saved); }
+      th.made = true; touch(p); save(p.id); render(); toast(pick.length + " versiones descargadas"); return true;
+    }
     case "clOutSave": { const it = S.clOut && S.clOut.items[+d.i]; if (it) saveFile(it.name, it.blob); return true; }
     case "clOutShare": { const it = S.clOut && S.clOut.items[+d.i]; if (it) shareFile(it.name, it.blob); return true; }
   }
@@ -4058,6 +4252,8 @@ async function clAct(name, el, p) {
 }
 /* campos de texto y listas de la plantilla y de los recortes */
 function clOnField(e) {
+  const tt = e.target, kt = tt && tt.dataset && tt.dataset.clth;
+  if (kt) { const p = cur(); if (!p || !isClips(p)) return; clTh(p)[kt] = tt.value.slice(0, 40); touch(p); save(p.id, 600); const wc = $("#clThWc"); if (wc && kt === "l1") { const n = wordsOf(tt.value); wc.textContent = n + " / 4 palabras"; wc.style.color = n > 4 ? "var(--warn)" : ""; } clThPreview(); return; }
   const t = e.target, k = t && t.dataset && t.dataset.clf; if (!k) return;
   const p = cur(); if (!p || !isClips(p)) return;
   if (k === "label") { const c = clSelClip(p); if (c) { c.label = t.value.slice(0, 40); c.edited = true; touch(p); save(p.id, 600); } return; }
@@ -4071,6 +4267,11 @@ document.addEventListener("change", clOnField);
 $("#fileClip").addEventListener("change", async e => {
   const fs = [...e.target.files]; e.target.value = ""; const p = cur(); if (!fs.length || !p) return;
   await clAddSources(p, fs); render();
+});
+$("#fileThumb").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = ""; const p = cur(); if (!f || !p || !isClips(p)) return;
+  try { await DB.put("blobs", "clthimg:" + p.id, f); } catch (x) { toast("No hay espacio para guardar esa imagen."); return; }
+  S.cl.thImg = null; const th = clTh(p); th.img = true; touch(p); save(p.id); render();
 });
 $("#fileTpl").addEventListener("change", async e => {
   const f = e.target.files[0]; e.target.value = ""; const k = S.cl.tplKind; if (!f || !k) return;
