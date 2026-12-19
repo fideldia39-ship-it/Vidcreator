@@ -448,6 +448,7 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 .cl-tl{width:100%;height:92px;display:block;border-radius:10px;background:var(--surface-2);cursor:pointer;margin-bottom:8px}
 .cl-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .cl-lbl{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--muted)}
+p.cl-lbl{margin:12px 0 6px}
 .cl-sel{background:var(--surface-2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit}
 .cl-color{height:42px;width:100%;padding:2px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px}
 .cl-srcs{display:flex;flex-direction:column;gap:8px;margin-top:12px}
@@ -473,6 +474,11 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 .cl-tpl .stack{flex:1;min-width:200px}
 .cl-tplcv{width:170px;max-width:100%;border-radius:10px;background:#000;border:1px solid var(--line)}
 @media (min-width:900px){.cl-tplcv{width:200px}}
+.cl-crops{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.cl-crop{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);position:relative}
+.cl-crop input{width:100%;padding:8px 22px 8px 8px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:inherit;font:inherit;font-size:15px}
+.cl-crop i{position:absolute;right:8px;bottom:9px;font-style:normal;font-size:13px}
+@media (max-width:420px){.cl-crops{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
 <body>
@@ -492,7 +498,7 @@ body.has-nav #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 
 <script>
 "use strict";
-const APP_VERSION = "2.4.0";
+const APP_VERSION = "2.5.0";
 /* =========================================================
    VidCreator — app instalable (PWA)
    Datos en el teléfono (IndexedDB). IA y voces IA vía /api (Vercel).
@@ -3296,8 +3302,8 @@ const CLIP_TABS = [["cpartido", "Partido"], ["crecortes", "Recortes"], ["cexport
 const CL_SENS = { 1: { n: "Pocos", th: 9 }, 2: { n: "Normal", th: 6 }, 3: { n: "Muchos", th: 4 } };
 const CL_TAGS = [["gol", "Mi gol"], ["rival", "Gol rival"], ["jugada", "Jugada"], ["otro", "Otro"]];
 const CL_ASSETS = { logo: ["Logo del canal", "image/*"], cover: ["Portada fija de los Shorts", "image/*"], intro: ["Intro del episodio (≈5 s)", "image/*,video/*"], music: ["Música (suena solo en la intro y el cierre)", "audio/*"] };
-const CL_DEF = { pre: 10, post: 5, max: 12, sens: 2, fmt: "short", join: false, titulo: "", franja: "", accent: "#B35CFF", speedPre: 1.5, fade: true, cierre: "", cover: true };
-const CL_TPL = ["titulo", "franja", "accent", "speedPre", "cierre", "cover", "fade", "pre", "post"];
+const CL_DEF = { pre: 10, post: 5, max: 12, sens: 2, fmt: "short", join: false, titulo: "", franja: "", accent: "#B35CFF", speedPre: 1.5, fade: true, cierre: "", cover: true, res: "1080", fps: "auto", zoom: 1, cropT: 0, cropB: 0, cropL: 0, cropR: 0 };
+const CL_TPL = ["titulo", "franja", "accent", "speedPre", "cierre", "cover", "fade", "pre", "post", "res", "fps", "zoom", "cropT", "cropB", "cropL", "cropR"];
 const isClips = p => { if (p === undefined) p = cur(); return !!p && p.mode === "clips"; };
 const clT = s => { s = Math.max(0, s || 0); return Math.floor(s / 60) + ":" + (s % 60).toFixed(1).padStart(4, "0"); };
 
@@ -3448,7 +3454,7 @@ async function clAnalyze(p, ids) {
       } catch (e) { if (e && e.name === "AbortError") return; toast(e && e.message ? e.message : "No pude escuchar ese video."); }
     }
     touch(p); save(p.id);
-    if (n) { const first = c.clips.find(k => ids.includes(k.src)); S.cl.src = ids[0]; S.cl.sel = first ? first.id : null; toast(c.clips.length ? "Encontré " + c.clips.filter(k => ids.includes(k.src)).length + " momentos" : "No encontré momentos fuertes. Prueba con “Muchos”."); }
+    if (n) { const first = c.clips.find(k => ids.includes(k.src)); S.cl.src = ids[0]; S.cl.sel = first ? first.id : null; toast(c.clips.length ? (m => "Encontré " + m + (m === 1 ? " momento" : " momentos"))(c.clips.filter(k => ids.includes(k.src)).length) : "No encontré momentos fuertes. Prueba con “Muchos”."); }
   });
 }
 async function clAddSources(p, files) {
@@ -3612,30 +3618,48 @@ function clCover(c, el, W, H) { const iw = el.videoWidth || el.naturalWidth || e
 function clDrawFrame(c, W, H, v, o) {
   c.fillStyle = "#05070d"; c.fillRect(0, 0, W, H);
   const vw = v.videoWidth || v.width, vh = v.videoHeight || v.height; if (!vw || !vh) return;
-  const font = n => "800 " + n + "px 'Plus Jakarta Sans', system-ui, sans-serif";
+  const k = o.vertical ? W / 720 : W / 1280, font = n => "800 " + Math.round(n) + "px 'Plus Jakarta Sans', system-ui, sans-serif";
+  const cp = n => clamp(+n || 0, 0, 30) / 100;
+  let sx = vw * cp(o.cropL), sy = vh * cp(o.cropT), sw = vw * (1 - cp(o.cropL) - cp(o.cropR)), sh = vh * (1 - cp(o.cropT) - cp(o.cropB));
+  if (sw < 16 || sh < 16) { sx = 0; sy = 0; sw = vw; sh = vh; }
+  const z = clamp(+o.zoom || 1, 1, 2);
+  c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high";
   if (o.vertical) {
-    const b = o.bg, bx = b.getContext("2d"), sc = Math.max(b.width / vw, b.height / vh), sw = b.width / sc, sh = b.height / sc;
-    try { bx.drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, b.width, b.height); } catch (e) {}
-    c.imageSmoothingEnabled = true; c.drawImage(b, 0, 0, W, H); c.fillStyle = "rgba(0,0,0,.52)"; c.fillRect(0, 0, W, H);
-    const h = Math.round(W * vh / vw), y = Math.round((H - h) / 2 + H * 0.03);
-    try { c.drawImage(v, 0, y, W, h); } catch (e) {}
-    c.fillStyle = o.accent; c.fillRect(0, y - 5, W, 5); c.fillRect(0, y + h, W, 5);
+    // fondo: el mismo juego muy desenfocado y oscuro
+    const b = o.bg, bx = b.getContext("2d"), sc = Math.max(b.width / sw, b.height / sh), bw = b.width / sc, bh = b.height / sc;
+    try { bx.drawImage(v, sx + (sw - bw) / 2, sy + (sh - bh) / 2, bw, bh, 0, 0, b.width, b.height); } catch (e) {}
+    const m = o.bgMid || (o.bgMid = document.createElement("canvas")); if (m.width !== 180) { m.width = 180; m.height = 320; }
+    const mx = m.getContext("2d"); if ("filter" in mx) mx.filter = "blur(5px)"; mx.drawImage(b, -12, -12, 204, 344); if ("filter" in mx) mx.filter = "none";
+    c.drawImage(m, 0, 0, W, H); c.fillStyle = "rgba(0,0,0,.5)"; c.fillRect(0, 0, W, H);
+    // el partido: a lo ancho, con zoom opcional (recorta los costados)
+    const zw = sw / z, zx = sx + (sw - zw) / 2, h = Math.round(W * sh / zw), y = Math.round((H - h) / 2 + H * 0.03);
+    try { c.drawImage(v, zx, sy, zw, sh, 0, y, W, h); } catch (e) {}
+    const bar = Math.max(3, Math.round(5 * k)); c.fillStyle = o.accent; c.fillRect(0, y - bar, W, bar); c.fillRect(0, y + h, W, bar);
     c.textAlign = "center"; c.textBaseline = "middle"; c.lineJoin = "round";
-    let top = y - 50;
+    let top = y - 50 * k;
     if (o.titulo) {
       const size = Math.round(W * 0.095); c.font = font(size);
       const lines = wrapLines(c, o.titulo, W * 0.9).slice(0, 2), lh = size * 1.15;
-      lines.forEach((l, i) => { const yy = y - 62 - (lines.length - 1 - i) * lh; c.lineWidth = size * 0.2; c.strokeStyle = "rgba(0,0,0,.95)"; c.strokeText(l, W / 2, yy); c.fillStyle = "#fff"; c.fillText(l, W / 2, yy); });
-      top = y - 62 - (lines.length - 1) * lh - size * 0.75;
+      lines.forEach((l, i) => { const yy = y - 62 * k - (lines.length - 1 - i) * lh; c.lineWidth = size * 0.2; c.strokeStyle = "rgba(0,0,0,.95)"; c.strokeText(l, W / 2, yy); c.fillStyle = "#fff"; c.fillText(l, W / 2, yy); });
+      top = y - 62 * k - (lines.length - 1) * lh - size * 0.75;
     }
-    if (o.franja) clPill(c, o.franja, W / 2, Math.max(150, top - 56), Math.round(W * 0.05), o.accent);
-    if (o.logo) clContain(c, o.logo, 22, 22, 96, 96);
-    if (o.label) { const size = Math.round(W * 0.06); c.font = font(size); c.lineWidth = size * 0.2; c.strokeStyle = "rgba(0,0,0,.95)"; c.strokeText(o.label, W / 2, y + h + 75); c.fillStyle = "#fff"; c.fillText(o.label, W / 2, y + h + 75); }
+    if (o.franja) clPill(c, o.franja, W / 2, Math.max(150 * k, top - 56 * k), Math.round(W * 0.05), o.accent);
+    if (o.logo) clContain(c, o.logo, 22 * k, 22 * k, 96 * k, 96 * k);
+    if (o.label) { const size = Math.round(W * 0.06), yy = Math.min(H - 60 * k, y + h + 75 * k); c.font = font(size); c.lineWidth = size * 0.2; c.strokeStyle = "rgba(0,0,0,.95)"; c.strokeText(o.label, W / 2, yy); c.fillStyle = "#fff"; c.fillText(o.label, W / 2, yy); }
   } else {
-    clCover(c, v, W, H);
-    if (o.franja) clPill(c, o.franja, 40 + (o.franja.length * 8.5 + 24), H - 62, 28, o.accent);
-    if (o.logo) clContain(c, o.logo, W - 130, 22, 108, 108);
+    const r = Math.max(W / sw, H / sh) * z, dw = sw * r, dh = sh * r;
+    try { c.drawImage(v, sx, sy, sw, sh, (W - dw) / 2, (H - dh) / 2, dw, dh); } catch (e) {}
+    if (o.franja) { const size = Math.round(28 * k); c.font = font(size); const pw = c.measureText(o.franja).width + size * 1.4; clPill(c, o.franja, 40 * k + pw / 2, H - 62 * k, size, o.accent); }
+    if (o.logo) clContain(c, o.logo, W - 130 * k, 22 * k, 108 * k, 108 * k);
   }
+}
+function clDrawCierre(c, W, H, cfg, logo, text) {
+  const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#080a14"); g.addColorStop(1, cfg.accent); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  c.fillStyle = "rgba(0,0,0,.45)"; c.fillRect(0, 0, W, H);
+  const k = Math.min(W, H) / 720;
+  if (logo) clContain(c, logo, W / 2 - 80 * k, H * 0.25, 160 * k, 160 * k);
+  const size = Math.round(Math.min(W, H) * 0.075); c.font = "800 " + size + "px 'Plus Jakarta Sans', system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "#fff";
+  wrapLines(c, text, W * 0.82).slice(0, 3).forEach((l, i) => c.fillText(l, W / 2, H * 0.55 + i * size * 1.25));
 }
 function clDrawPreview() {
   const cv = $("#clTplCv"), p = cur(); if (!cv || !p) return;
@@ -3644,7 +3668,7 @@ function clDrawPreview() {
   let v = S.cl.vid && S.cl.vid.readyState >= 2 && S.cl.vid.videoWidth ? S.cl.vid : null;
   if (!v) { const ph = document.createElement("canvas"); ph.width = 640; ph.height = 360; const g = ph.getContext("2d"); const gr = g.createLinearGradient(0, 0, 640, 360); gr.addColorStop(0, "#0b3d2a"); gr.addColorStop(1, "#14305c"); g.fillStyle = gr; g.fillRect(0, 0, 640, 360); g.fillStyle = "rgba(255,255,255,.35)"; g.font = "800 34px system-ui"; g.textAlign = "center"; g.fillText("TU GAMEPLAY", 320, 190); v = ph; }
   const bg = document.createElement("canvas"); bg.width = 72; bg.height = 128;
-  const draw = logo => { clDrawFrame(cv.getContext("2d"), W, H, v, { vertical, bg, titulo: cfg.titulo, franja: cfg.franja, accent: cfg.accent, logo, label: "Texto del recorte" }); };
+  const draw = logo => { clDrawFrame(cv.getContext("2d"), W, H, v, Object.assign({ vertical, bg, titulo: cfg.titulo, franja: cfg.franja, accent: cfg.accent, logo, label: "Texto del recorte" }, clGeo(cfg))); };
   draw(S.cl.logoImg || null);
   if (!S.cl.logoImg && (settings().clAssets || {}).logo && !S.cl.logoLoading) {
     S.cl.logoLoading = true;
@@ -3672,13 +3696,25 @@ function tabCExport(p) {
     '<label class="field"><span>Color</span><input type="color" data-clf="accent" value="' + esc(cfg.accent) + '" class="cl-color"></label></div></div>' +
     clAssetRow(p, "logo") + (vertical ? clAssetRow(p, "cover") + tg("cover", "Mostrar la portada fija al inicio (0,8 s)") : "") +
     '<p class="hint">La plantilla se guarda y se usa en todos tus videos de recortes.</p></div>' +
+    clQualityHTML(cfg, vertical) +
     '<div class="card"><h3>Ritmo</h3><label class="cl-lbl">Jugada previa al gol a velocidad <select class="cl-sel" data-clf="speedPre">' + [1, 1.25, 1.5].map(v => '<option value="' + v + '"' + (+cfg.speedPre === v ? " selected" : "") + ">×" + v + "</option>").join("") + "</select></label>" +
     '<p class="hint">El gol y la celebración siempre van a velocidad normal, con el sonido del juego y los narradores.</p>' + tg("fade", "Fundido corto entre recortes (sin saltos bruscos)") + "</div>" +
     (cfg.join ? '<div class="card"><h3>Episodio</h3>' + clAssetRow(p, "intro") + clAssetRow(p, "music") + '<label class="field" style="margin-top:10px"><span>Texto de cierre (opcional, 4 s)</span><input type="text" data-clf="cierre" value="' + esc(cfg.cierre) + '" placeholder="Ej: Suscríbete para ver si llego a 1.ª" maxlength="60"></label></div>' : "") +
     '<div class="card"><h3>Exportar</h3>' +
-    (keep.length ? "<p>" + (cfg.join ? "1 episodio" : keep.length + (keep.length === 1 ? " video" : " videos")) + " · dura ≈ " + fmtDur(all) + ' en total. Se graba en tiempo real: tarda lo mismo que dura, así que no cierres ni cambies de pestaña.</p>' : '<p class="hint">Marca al menos un recorte para usar en “Recortes”.</p>') +
+    (keep.length ? "<p>" + (cfg.join ? "1 episodio" : keep.length + (keep.length === 1 ? " video" : " videos")) + " · dura ≈ " + fmtDur(all) + ' en total. ' + (clHDok() ? "Se arma cuadro a cuadro en " + (cfg.res === "720" ? "720p" : "Full HD") + ", sin saltos. Puede tardar un poco más de lo que dura; no cierres la app.</p>" : "Tu navegador no tiene el motor HD: se graba en tiempo real a 720p y tarda lo mismo que dura. No cierres ni cambies de pestaña.</p>") : '<p class="hint">Marca al menos un recorte para usar en “Recortes”.</p>') +
     '<div class="actions"><button class="btn primary" data-act="clExport"' + (busy || !keep.length ? " disabled" : "") + ">" + ic("film") + "Crear " + (cfg.join ? "el episodio" : keep.length > 1 ? "los " + keep.length + " videos" : "el video") + "</button></div>" + busyUI("clExp") + "</div>" +
-    (out && out.items.length ? '<div class="card"><h3>Listos</h3>' + out.items.map((it, i) => '<div class="cl-src"><div class="cl-srcn"><b>' + esc(it.name) + '</b><span class="muted">' + fmtDur(it.dur) + " · " + (it.blob.size / 1048576).toFixed(1) + ' MB</span></div><button class="btn sm primary" data-act="clOutSave" data-i="' + i + '">' + ic("dl") + 'Descargar</button><button class="btn sm" data-act="clOutShare" data-i="' + i + '">' + ic("share") + "</button></div>").join("") + '<p class="hint">Súbelos en YouTube Studio. Los Shorts son de hasta 3 minutos en vertical.</p></div>' : "") + "</section>";
+    (out && out.items.length ? '<div class="card"><h3>Listos</h3>' + out.items.map((it, i) => '<div class="cl-src"><div class="cl-srcn"><b>' + esc(it.name) + '</b><span class="muted">' + fmtDur(it.dur) + " · " + (it.q ? esc(it.q) + " · " : "") + (it.blob.size / 1048576).toFixed(1) + ' MB</span></div><button class="btn sm primary" data-act="clOutSave" data-i="' + i + '">' + ic("dl") + 'Descargar</button><button class="btn sm" data-act="clOutShare" data-i="' + i + '">' + ic("share") + "</button></div>").join("") + '<p class="hint">Súbelos en YouTube Studio. Los Shorts son de hasta 3 minutos en vertical.</p></div>' : "") + "</section>";
+}
+
+function clQualityHTML(cfg, vertical) {
+  const seg = (k, opts) => '<div class="seg" style="width:100%">' + opts.map(([v, l]) => '<button style="flex:1" data-act="clOpt" data-k="' + k + '" data-v="' + v + '" class="' + (String(cfg[k]) === String(v) ? "on" : "") + '">' + l + "</button>").join("") + "</div>";
+  const crop = (k, l) => '<label class="cl-crop"><span>' + l + '</span><input type="number" min="0" max="30" step="1" inputmode="numeric" data-clf="' + k + '" value="' + (+cfg[k] || 0) + '"><i>%</i></label>';
+  return '<div class="card"><h3>Calidad y encuadre</h3>' +
+    '<p class="cl-lbl">Resolución</p>' + seg("res", [["1080", "Full HD 1080p"], ["720", "720p (más liviano)"]]) +
+    '<p class="cl-lbl">Fluidez (cuadros por segundo)</p>' + seg("fps", [["auto", "Automática"], ["30", "30"], ["60", "60"]]) +
+    '<p class="cl-lbl">Tamaño del partido' + (vertical ? "" : " (zoom)") + "</p>" + seg("zoom", [["1", "Normal"], ["1.25", "Grande"], ["1.5", "Muy grande"]]) +
+    '<p class="cl-lbl">Recortar bordes de la grabación</p><div class="cl-crops">' + crop("cropT", "Arriba") + crop("cropB", "Abajo") + crop("cropL", "Izquierda") + crop("cropR", "Derecha") + "</div>" +
+    '<p class="hint">Recorta un poco los bordes para quitar logos de otras apps (como CapCut) o líneas de color. “Grande” agranda el partido y corta los costados. Automática usa 60 cuadros si tu grabación es a 60.</p></div>';
 }
 
 /* ---- grabar el video (en tiempo real, como el resto de la app) ---- */
@@ -3696,7 +3732,7 @@ async function clRecord(p, segs, o) {
   const stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
   const rec = new MediaRecorder(stream, { mimeType: o.mime, videoBitsPerSecond: o.vertical ? 5000000 : 6000000 });
   const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-  const cfg = o.cfg, base = { vertical: o.vertical, bg, accent: cfg.accent, titulo: o.vertical ? cfg.titulo : "", franja: cfg.franja, logo: o.logo };
+  const cfg = o.cfg, base = Object.assign({ vertical: o.vertical, bg, accent: cfg.accent, titulo: o.vertical ? cfg.titulo : "", franja: cfg.franja, logo: o.logo }, clGeo(cfg));
   const used = [];
   let music = null, mgain = null;
   if (o.musicBuf) { music = actx.createBufferSource(); music.buffer = o.musicBuf; music.loop = true; mgain = actx.createGain(); mgain.gain.value = 0; music.connect(mgain); mgain.connect(dest); music.start(); }
@@ -3735,13 +3771,7 @@ async function clRecord(p, segs, o) {
       }
       v.pause(); e.g.gain.value = 0;
     }
-    if (o.cierre && !o.signal.aborted) await hold(4000, () => {
-      const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#080a14"); g.addColorStop(1, cfg.accent); c.fillStyle = g; c.fillRect(0, 0, W, H);
-      c.fillStyle = "rgba(0,0,0,.45)"; c.fillRect(0, 0, W, H);
-      if (o.logo) clContain(c, o.logo, W / 2 - 80, H * 0.25, 160, 160);
-      const size = Math.round(Math.min(W, H) * 0.075); c.font = "800 " + size + "px 'Plus Jakarta Sans', system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "#fff";
-      wrapLines(c, o.cierre, W * 0.82).slice(0, 3).forEach((l, i) => c.fillText(l, W / 2, H * 0.55 + i * size * 1.25));
-    }, 0.5);
+    if (o.cierre && !o.signal.aborted) await hold(4000, () => clDrawCierre(c, W, H, cfg, o.logo, o.cierre), 0.5);
     await clSleep(250);
   } finally {
     const stopped = once(rec, "stop"); try { rec.stop(); } catch (e) {} await stopped;
@@ -3752,24 +3782,192 @@ async function clRecord(p, segs, o) {
   const type = o.mime.split(";")[0];
   return { blob: new Blob(chunks, { type }), ext: type.includes("mp4") ? "mp4" : "webm", dur: (performance.now() - t0) / 1000 };
 }
+/* ---- motor HD: arma el video cuadro a cuadro con WebCodecs (sin saltos) ---- */
+let clMBp = null;
+function clLoadMB() {
+  if (window.Mediabunny) return Promise.resolve(window.Mediabunny);
+  return clMBp || (clMBp = new Promise((res, rej) => {
+    const s = document.createElement("script"); s.src = "mediabunny.js?v=" + APP_VERSION;
+    s.onload = () => window.Mediabunny ? res(window.Mediabunny) : rej(new Error("motor"));
+    s.onerror = () => { clMBp = null; rej(new Error("No se pudo cargar el motor HD")); };
+    document.head.appendChild(s);
+  }));
+}
+const clHDok = () => typeof VideoEncoder !== "undefined" && typeof VideoDecoder !== "undefined" && typeof AudioEncoder !== "undefined" && typeof OfflineAudioContext !== "undefined";
+const clErr = (code, msg) => Object.assign(new Error(msg || code), { code });
+/* acelera el audio sin cambiar el tono (WSOLA): la jugada previa a ×1,5 no suena a ardilla */
+function clStretch(chs, rate) {
+  if (!(rate > 1.001)) return chs.map(a => a.slice());
+  const N = 1536, Hs = N / 2, Ha = Hs * rate, tol = 384, len = chs[0].length, L = Math.floor(len / rate);
+  const out = chs.map(() => new Float32Array(L + N)); if (len < N * 2) return chs.map(a => a.slice(0, L));
+  const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+  let mono = chs[0]; if (chs.length > 1) { mono = new Float32Array(len); for (let i = 0; i < len; i++) mono[i] = (chs[0][i] + chs[1][i]) * 0.5; }
+  let prev = 0;
+  for (let f = 0, op = 0; op + N <= L + N; f++, op += Hs) {
+    const nominal = Math.round(f * Ha); if (nominal + N >= len) break;
+    let best = nominal;
+    if (f > 0) {
+      const nat = prev + Hs, lo = Math.max(0, nominal - tol), hi = Math.min(len - N - 1, nominal + tol); let bc = -Infinity;
+      for (let d = lo; d <= hi; d += 4) { let s = 0; for (let i = 0; i < Hs; i += 8) s += mono[d + i] * mono[nat + i]; if (s > bc) { bc = s; best = d; } }
+    }
+    for (let ch = 0; ch < chs.length; ch++) { const src = chs[ch], dst = out[ch]; for (let i = 0; i < N; i++) dst[op + i] += src[best + i] * win[i]; }
+    prev = best;
+  }
+  return out.map(a => a.subarray(0, L));
+}
+/* audio de un tramo del archivo, como canales Float32 (estéreo) */
+async function clAudioRange(MB, track, t0, t1) {
+  if (!track || !(t1 > t0)) return null;
+  try { if (!(await track.canDecode())) return null; } catch (e) { return null; }
+  const sink = new MB.AudioBufferSink(track); let sr = 0, chs = null;
+  for await (const w of sink.buffers(t0, t1)) {
+    const b = w.buffer;
+    if (!chs) { sr = b.sampleRate; const n = Math.max(1, Math.round((t1 - t0) * sr)); chs = [new Float32Array(n), new Float32Array(n)]; }
+    const at = Math.round((w.timestamp - t0) * sr), d0 = b.getChannelData(0), d1 = b.numberOfChannels > 1 ? b.getChannelData(1) : d0;
+    for (let i = Math.max(0, -at); i < b.length; i++) { const j = at + i; if (j >= chs[0].length) break; chs[0][j] = d0[i]; chs[1][j] = d1[i]; }
+  }
+  return chs ? { sr, chs } : null;
+}
+function clFade(chs, sr, ms, atStart) { const n = Math.min(chs[0].length, Math.round(sr * ms / 1000)); for (const a of chs) for (let i = 0; i < n; i++) { const g = i / n; if (atStart) a[i] *= g; else a[a.length - 1 - i] *= g; } }
+const clGeo = cfg => ({ zoom: +cfg.zoom || 1, cropT: +cfg.cropT || 0, cropB: +cfg.cropB || 0, cropL: +cfg.cropL || 0, cropR: +cfg.cropR || 0 });
+async function clRenderHD(p, segs, o) {
+  const MB = o.MB, cfg = o.cfg, W = o.W, H = o.H, fps = o.fps, SR = 48000;
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d", { alpha: false });
+  const bg = document.createElement("canvas"); bg.width = 72; bg.height = 128;
+  const base = Object.assign({ vertical: o.vertical, bg, accent: cfg.accent, titulo: o.vertical ? cfg.titulo : "", franja: cfg.franja, logo: o.logo }, clGeo(cfg));
+  // 1) plan: cuántos cuadros tiene cada parte (el audio se alinea a estos mismos tiempos)
+  const parts = [];
+  let introIn = null, introVT = null, introDur = 0;
+  if (o.intro) {
+    if (o.intro.video) {
+      introIn = new MB.Input({ source: new MB.BlobSource(o.intro.blob), formats: [MB.MP4, MB.QTFF, MB.WEBM, MB.MATROSKA] });
+      introVT = await introIn.getPrimaryVideoTrack().catch(() => null);
+      if (introVT && await introVT.canDecode().catch(() => false)) introDur = Math.min(5.2, await introIn.computeDuration().catch(() => 5)); else introVT = null;
+      if (introVT) parts.push({ kind: "introv", len: introDur });
+    } else parts.push({ kind: "introi", len: 5 });
+  }
+  if (o.cover && o.coverImg) parts.push({ kind: "cover", len: 0.8 });
+  for (const sg of segs) parts.push({ kind: "clip", sg, len: clOutDur(sg, cfg) });
+  if (o.cierre) parts.push({ kind: "cierre", len: 4 });
+  let fr = 0; for (const pt of parts) { pt.f0 = fr; pt.n = Math.max(1, Math.round(pt.len * fps)); fr += pt.n; }
+  const totalF = fr, totalSec = totalF / fps;
+  // 2) fuentes (se abren una vez)
+  const inputs = new Map();
+  const srcOf = async id => {
+    if (inputs.has(id)) return inputs.get(id);
+    const m = clMedia(p, id); if (!m || !m.blob) throw clErr("nosrc", "Falta el archivo del partido. Vuelve a subirlo en “Partido”.");
+    const input = new MB.Input({ source: new MB.BlobSource(m.blob), formats: [MB.MP4, MB.QTFF, MB.WEBM, MB.MATROSKA] });
+    let vt = null; try { vt = await input.getPrimaryVideoTrack(); } catch (e) { throw clErr("nodecode", "No se pudo leer el video"); }
+    if (!vt || !(await vt.canDecode().catch(() => false))) throw clErr("nodecode", "Este navegador no puede leer ese video cuadro a cuadro");
+    const at = await input.getPrimaryAudioTrack().catch(() => null);
+    const cw = vt.codedWidth || 1920, sinkOpt = { poolSize: 2 }; if (Math.max(vt.displayWidth || cw, vt.displayHeight || 0) > 1920) { if ((vt.displayWidth || cw) >= (vt.displayHeight || 0)) sinkOpt.width = 1920; else sinkOpt.height = 1920; }
+    const e = { input, vt, at, sinkOpt }; inputs.set(id, e); return e;
+  };
+  // 3) audio completo, mezclado sin conexión (rápido, sin tiempo real)
+  o.setLabel(o.what + " · preparando el sonido");
+  const off = new OfflineAudioContext({ numberOfChannels: 2, length: Math.max(1, Math.ceil(totalSec * SR)), sampleRate: SR });
+  const play = (sr, chs, at, gain) => {
+    if (!chs || !chs[0].length) return;
+    const b = off.createBuffer(2, chs[0].length, sr); b.copyToChannel(chs[0], 0); b.copyToChannel(chs[1] || chs[0], 1);
+    const s = off.createBufferSource(); s.buffer = b; const g = off.createGain(); g.gain.value = gain == null ? 1 : gain; s.connect(g); g.connect(off.destination); s.start(at);
+  };
+  const sp = cfg.speedPre > 1 ? +cfg.speedPre : 1;
+  for (const pt of parts) {
+    if (o.signal.aborted) return null;
+    const T = pt.f0 / fps;
+    if (pt.kind === "introv") { const at = await introIn.getPrimaryAudioTrack().catch(() => null); const a = await clAudioRange(MB, at, 0, pt.len).catch(() => null); if (a) { clFade(a.chs, a.sr, 250, false); play(a.sr, a.chs, T); } }
+    if (pt.kind === "clip") {
+      const sg = pt.sg, e = await srcOf(sg.src); const a = await clAudioRange(MB, e.at, sg.t0, sg.t1).catch(() => null); if (!a) continue;
+      const pivot = Math.max(sg.t0, Math.min(sg.t1, sg.a - 1)), cut = Math.round((pivot - sg.t0) * a.sr);
+      const pre = clStretch(a.chs.map(x => x.subarray(0, cut)), sp), post = a.chs.map(x => x.slice(cut));
+      if (pre[0].length > 240 && post[0].length > 240) { clFade(pre, a.sr, 6, false); clFade(post, a.sr, 6, true); }
+      const chs = [0, 1].map(i => { const m = new Float32Array(pre[i].length + post[i].length); m.set(pre[i]); m.set(post[i], pre[i].length); return m; });
+      if (cfg.fade) { clFade(chs, a.sr, 250, true); clFade(chs, a.sr, 250, false); }
+      play(a.sr, chs, T);
+    }
+  }
+  if (o.musicBuf) {
+    const ms = off.createBufferSource(); ms.buffer = o.musicBuf; ms.loop = true; const g = off.createGain(); g.gain.value = 0; ms.connect(g); g.connect(off.destination); ms.start(0);
+    const on = (a, b) => { g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(0.5, a + 0.25); g.gain.setValueAtTime(0.5, Math.max(a + 0.25, b - 0.35)); g.gain.linearRampToValueAtTime(0, b); };
+    for (const pt of parts) if (pt.kind === "introv" || pt.kind === "introi" || pt.kind === "cierre") on(pt.f0 / fps, (pt.f0 + pt.n) / fps);
+  }
+  const mixed = await off.startRendering();
+  if (o.signal.aborted) return null;
+  // 4) codificador
+  const br = (o.res === "1080" ? 10e6 : 5e6) * (fps > 30 ? 1.5 : 1);
+  const vcodec = await MB.getFirstEncodableVideoCodec(["avc", "vp9", "av1", "vp8"], { width: W, height: H, bitrate: br }).catch(() => null);
+  if (!vcodec) throw clErr("noenc", "Este navegador no puede crear video en HD");
+  const acodec = await MB.getFirstEncodableAudioCodec(["aac", "opus"], { numberOfChannels: 2, sampleRate: SR, bitrate: 192000 }).catch(() => null);
+  const output = new MB.Output({ format: new MB.Mp4OutputFormat({ fastStart: "in-memory" }), target: new MB.BufferTarget() });
+  const vsrc = new MB.CanvasSource(cv, { codec: vcodec, bitrate: br, keyFrameInterval: 2, latencyMode: "quality" });
+  output.addVideoTrack(vsrc, { frameRate: fps });
+  let asrc = null; if (acodec) { asrc = new MB.AudioBufferSource({ codec: acodec, bitrate: 192000 }); output.addAudioTrack(asrc); }
+  await output.start();
+  if (asrc) await asrc.add(mixed);
+  let fi = 0; const t0 = performance.now();
+  const emit = async () => {
+    await vsrc.add(fi / fps, 1 / fps); fi++;
+    if (fi % 15 === 0) o.setLabel(o.what + " · " + Math.min(99, Math.round((o.baseF + fi) / Math.max(1, o.allF) * 100)) + "% · no cierres la app");
+  };
+  const black = () => { c.fillStyle = "#05070d"; c.fillRect(0, 0, W, H); };
+  try {
+    for (const pt of parts) {
+      if (o.signal.aborted) break;
+      if (pt.kind === "introi") { for (let i = 0; i < pt.n && !o.signal.aborted; i++) { black(); clCover(c, o.intro.el, W, H); await emit(); } }
+      else if (pt.kind === "cover") { for (let i = 0; i < pt.n && !o.signal.aborted; i++) { black(); clCover(c, o.coverImg, W, H); await emit(); } }
+      else if (pt.kind === "cierre") { for (let i = 0; i < pt.n && !o.signal.aborted; i++) { clDrawCierre(c, W, H, cfg, o.logo, o.cierre); await emit(); } }
+      else if (pt.kind === "introv") {
+        const sink = new MB.CanvasSink(introVT, { poolSize: 2 }); let last = null, i = 0;
+        const ts = function* () { for (let k = 0; k < pt.n; k++) yield k / fps; };
+        for await (const w of sink.canvasesAtTimestamps(ts())) { if (o.signal.aborted) break; if (w) last = w.canvas; black(); if (last) clCover(c, last, W, H); const f = clamp((pt.n - 1 - i) / (0.25 * fps), 0, 1); if (f < 1) { c.fillStyle = "rgba(0,0,0," + (1 - f) + ")"; c.fillRect(0, 0, W, H); } i++; await emit(); }
+      } else {
+        const sg = pt.sg, e = await srcOf(sg.src), sink = new MB.CanvasSink(e.vt, e.sinkOpt);
+        const pivot = Math.max(sg.t0, Math.min(sg.t1, sg.a - 1)), preOut = (pivot - sg.t0) / sp;
+        const map = u => u < preOut ? sg.t0 + u * sp : pivot + (u - preOut);
+        const ts = function* () { for (let k = 0; k < pt.n; k++) yield map(k / fps) + 0.001; };
+        const opts = Object.assign({ label: sg.label }, base); let last = null, i = 0;
+        for await (const w of sink.canvasesAtTimestamps(ts())) {
+          if (o.signal.aborted) break;
+          if (w) last = w.canvas;
+          if (last) clDrawFrame(c, W, H, last, opts); else black();
+          const u = i / fps, f = cfg.fade ? clamp(Math.min(u / 0.25, (pt.len - u) / 0.25), 0, 1) : 1;
+          if (f < 1) { c.fillStyle = "rgba(0,0,0," + (1 - f) + ")"; c.fillRect(0, 0, W, H); }
+          i++; await emit();
+        }
+        for (; i < pt.n && !o.signal.aborted; i++) await emit(); // por si el archivo terminó antes
+      }
+    }
+    if (o.signal.aborted) { await output.cancel().catch(() => {}); return null; }
+    o.setLabel(o.what + " · guardando");
+    await output.finalize();
+  } catch (err) { await output.cancel().catch(() => {}); throw err; }
+  finally { inputs.forEach(e => { try { e.input.dispose && e.input.dispose(); } catch (x) {} }); try { introIn && introIn.dispose && introIn.dispose(); } catch (x) {} }
+  return { blob: new Blob([output.target.buffer], { type: "video/mp4" }), ext: "mp4", dur: totalSec, frames: fi, codec: vcodec, acodec, secs: (performance.now() - t0) / 1000 };
+}
 async function clExport(p) {
   const cfg = clCfg(p), c = clData(p), keep = c.clips.filter(k => k.keep);
   if (!keep.length) { toast("Marca al menos un recorte para usar."); return; }
-  const mime = pickVideoMime();
-  if (!mime || !HTMLCanvasElement.prototype.captureStream) { toast("Este navegador no puede crear videos. Usa Chrome actualizado."); return; }
+  const mime = pickVideoMime(), rtOk = !!(mime && HTMLCanvasElement.prototype.captureStream);
+  let hd = clHDok();
+  if (!hd && !rtOk) { toast("Este navegador no puede crear videos. Usa Chrome actualizado."); return; }
   S.cl.vid && S.cl.vid.pause();
   await runBusy("clExp", "Preparando", async (signal, setLabel) => {
     let wake = null; try { if (navigator.wakeLock) wake = await navigator.wakeLock.request("screen"); } catch (e) {}
     const actx = ac(); if (actx.state === "suspended") await actx.resume();
     const cache = new Map();
     try {
-      const vertical = cfg.fmt === "short", W = vertical ? 720 : 1280, H = vertical ? 1280 : 720;
+      const vertical = cfg.fmt === "short";
+      let MB = null; if (hd) { setLabel("Cargando el motor HD"); MB = await clLoadMB().catch(() => null); if (!MB) hd = false; }
+      if (!hd && !rtOk) { toast("No se pudo cargar el motor de video. Revisa tu conexión e intenta otra vez."); return; }
+      const res = cfg.res === "720" ? "720" : "1080", big = res === "1080" ? 1920 : 1280, small = res === "1080" ? 1080 : 720;
+      let fps = cfg.fps === "60" ? 60 : 30;
+      if (hd && cfg.fps === "auto") { try { const m0 = clMedia(p, keep[0].src); const inp = new MB.Input({ source: new MB.BlobSource(m0.blob), formats: [MB.MP4, MB.QTFF, MB.WEBM, MB.MATROSKA] }); const vt = await inp.getPrimaryVideoTrack(); const st = await vt.computePacketStats(120); if (st.averagePacketRate > 45) fps = 60; inp.dispose && inp.dispose(); } catch (e) {} }
       const A = {}; for (const k of Object.keys(CL_ASSETS)) A[k] = await clAsset(k);
       const logo = A.logo ? await loadImage(URL.createObjectURL(A.logo.blob)).catch(() => null) : null;
       const coverImg = vertical && cfg.cover && A.cover ? await loadImage(URL.createObjectURL(A.cover.blob)).catch(() => null) : null;
       let intro = null;
       if (cfg.join && A.intro) {
-        if (A.intro.video) { const iv = document.createElement("video"); iv.src = URL.createObjectURL(A.intro.blob); iv.playsInline = true; iv.preload = "auto"; await Promise.race([once(iv, "loadeddata"), clSleep(4000)]); intro = { video: true, el: iv }; }
+        if (A.intro.video) { const iv = document.createElement("video"); iv.src = URL.createObjectURL(A.intro.blob); iv.playsInline = true; iv.preload = "auto"; await Promise.race([once(iv, "loadeddata"), clSleep(4000)]); intro = { video: true, el: iv, blob: A.intro.blob }; }
         else { const im = await loadImage(URL.createObjectURL(A.intro.blob)).catch(() => null); if (im) intro = { video: false, el: im }; }
       }
       const musicBuf = cfg.join && A.music ? await decodeBuf(A.music.blob).catch(() => null) : null;
@@ -3784,12 +3982,24 @@ async function clExport(p) {
       const jobs = cfg.join ? [keep] : keep.map(k => [k]);
       const lens = jobs.map(j => j.reduce((s, k) => s + clOutDur(k, cfg), 0) + (cfg.join ? (intro ? 5 : 0) + (cfg.cierre ? 4 : 0) : (coverImg ? 0.8 : 0)));
       const allMs = lens.reduce((s, x) => s + x, 0) * 1000; let baseMs = 0; const out = [];
+      const allF = Math.round(lens.reduce((s, x) => s + x, 0) * fps) + jobs.length * 4; let baseF = 0;
       for (let j = 0; j < jobs.length && !signal.aborted; j++) {
         const segs = jobs[j].map(k => ({ src: k.src, t0: k.t0, t1: k.t1, a: k.a, label: k.label }));
         const what = cfg.join ? "Creando el episodio" : "Video " + (j + 1) + " de " + jobs.length;
-        const r = await clRecord(p, segs, { W, H, vertical, mime, cfg, logo, coverImg, cover: !!coverImg, intro, musicBuf, cierre: cfg.join ? cfg.cierre : "", vidFor, signal, setLabel, what, allMs, baseMs, totalSec: lens[j] });
-        baseMs += lens[j] * 1000;
-        if (r) out.push({ name: slug(p.name + (cfg.join ? "-episodio" : "-" + (j + 1))) + (vertical && !cfg.join ? "-short" : "") + "." + r.ext, blob: r.blob, dur: r.dur });
+        const common = { vertical, cfg, logo, coverImg, cover: !!coverImg, intro, musicBuf, cierre: cfg.join ? cfg.cierre : "", signal, setLabel, what };
+        let r = null;
+        if (hd) {
+          try { r = await clRenderHD(p, segs, Object.assign({ MB, W: vertical ? small : big, H: vertical ? big : small, fps, res, allF, baseF }, common)); }
+          catch (err) {
+            if (err && err.code === "nosrc") { toast(err.message); break; }
+            if (!rtOk) { toast((err && err.message) || "No se pudo crear el video"); break; }
+            hd = false; console.warn("motor HD:", err);
+            toast("Tu navegador no pudo usar el motor HD con este archivo. Sigo con el modo normal (en tiempo real).");
+          }
+        }
+        if (!hd && !signal.aborted && !r) r = await clRecord(p, segs, Object.assign({ W: vertical ? 720 : 1280, H: vertical ? 1280 : 720, mime, vidFor, allMs, baseMs, totalSec: lens[j] }, common));
+        baseMs += lens[j] * 1000; baseF += Math.round(lens[j] * fps);
+        if (r) out.push({ name: slug(p.name + (cfg.join ? "-episodio" : "-" + (j + 1))) + (vertical && !cfg.join ? "-short" : "") + "." + r.ext, blob: r.blob, dur: r.dur, hd: !!r.frames, q: r.frames ? (vertical ? small + "×" + big : big + "×" + small) + " · " + fps + " cps" : (vertical ? "720×1280" : "1280×720") });
       }
       if (signal.aborted) { toast("Exportación cancelada"); }
       if (out.length) { S.clOut = { pid: p.id, items: out }; bumpStage(p, "editado"); touch(p); save(p.id); toast(out.length === 1 ? "Video listo" : out.length + " videos listos"); }
@@ -3835,6 +4045,7 @@ async function clAct(name, el, p) {
       c.clips.push(k); c.clips.sort((x, y) => clSrcIdx(c, x.src) - clSrcIdx(c, y.src) || x.t0 - y.t0); S.cl.sel = k.id; upd(); clRefreshPanels(p); toast("Recorte agregado. Ajusta el inicio y el final."); return true;
     }
     case "clFmt": clSetCfg(p, "fmt", d.v); render(); return true;
+    case "clOpt": if (["res", "fps", "zoom"].includes(d.k)) { clSetCfg(p, d.k, d.k === "zoom" ? +d.v : d.v); render(); } return true;
     case "clJoin": clSetCfg(p, "join", d.v === "1"); render(); return true;
     case "clTog": clSetCfg(p, d.k, !cfg[d.k]); render(); return true;
     case "clTplPick": S.cl.tplKind = d.k; { const f = $("#fileTpl"); f.accept = CL_ASSETS[d.k][1]; f.click(); } return true;
@@ -3852,6 +4063,7 @@ function clOnField(e) {
   if (k === "label") { const c = clSelClip(p); if (c) { c.label = t.value.slice(0, 40); c.edited = true; touch(p); save(p.id, 600); } return; }
   if (k === "pre" || k === "post") { clSetCfg(p, k, +t.value); if (e.type === "change") { clRefind(p); touch(p); save(p.id); render(); } return; }
   if (k === "speedPre") { clSetCfg(p, k, +t.value); if (e.type === "change") render(); return; }
+  if (/^crop[TBLR]$/.test(k)) { clSetCfg(p, k, clamp(Math.round(+t.value || 0), 0, 30)); if (e.type === "change") t.value = clCfg(p)[k]; clDrawPreview(); return; }
   clSetCfg(p, k, t.value); clDrawPreview();
 }
 document.addEventListener("input", clOnField);
