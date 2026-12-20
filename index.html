@@ -452,8 +452,10 @@ p.cl-lbl{margin:12px 0 6px}
 .cl-sel{background:var(--surface-2);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit}
 .cl-color{height:42px;width:100%;padding:2px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px}
 .cl-srcs{display:flex;flex-direction:column;gap:8px;margin-top:12px}
-.cl-src,.cl-asset{display:flex;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
-.cl-srcn{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cl-src,.cl-asset{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}
+.cl-srcn{flex:1 1 150px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cl-vozrow .cl-srcn{flex-basis:100%}
+#clVozCard{min-width:0;overflow:hidden}
 .cl-srcn b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cl-srcn span{font-size:13px}
 .cl-t{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0}
@@ -4051,7 +4053,7 @@ function clVozHTML(p) {
     '<p class="cl-lbl">Bajar el juego cuando hablas</p>' + seg +
     (st.take ? '<div class="cl-row" style="justify-content:center;margin-top:8px"><button class="btn sm ghost" data-act="clVozSync" data-d="-0.1">Voz antes</button><span class="mono">' + (st.sync > 0 ? "+" : "") + st.sync.toFixed(1) + ' s</span><button class="btn sm ghost" data-act="clVozSync" data-d="0.1">Voz después</button></div>' : "") +
     '<div class="cl-vozsec"><b>Mis voces</b><span class="muted">Frases que repites (saludo, “suscríbete”) para ponerlas en cualquier video.</span></div>' +
-    (voces.length ? voces.map(v => '<div class="cl-src"><div class="cl-srcn"><b>' + esc(v.name) + '</b><span class="muted">' + fmtDur(v.dur || 0) + '</span></div><button class="btn sm ghost" data-act="clVozPlay" data-id="' + v.id + '">Escuchar</button><button class="btn sm' + (st.extra && st.extra.id === v.id && st.extra.pos === "ini" ? " primary" : "") + '" data-act="clVozPut" data-id="' + v.id + '" data-pos="ini">Al inicio</button><button class="btn sm' + (st.extra && st.extra.id === v.id && st.extra.pos === "fin" ? " primary" : "") + '" data-act="clVozPut" data-id="' + v.id + '" data-pos="fin">Al final</button><button class="btn sm ghost danger" data-act="clVozDel" data-id="' + v.id + '" aria-label="Borrar">' + ic("x") + "</button></div>").join("") : '<p class="muted" style="margin:6px 0">Aún no guardas ninguna.</p>') +
+    (voces.length ? voces.map(v => '<div class="cl-src cl-vozrow"><div class="cl-srcn"><b>' + esc(v.name) + '</b><span class="muted">' + fmtDur(v.dur || 0) + '</span></div><button class="btn sm ghost" data-act="clVozPlay" data-id="' + v.id + '">Escuchar</button><button class="btn sm' + (st.extra && st.extra.id === v.id && st.extra.pos === "ini" ? " primary" : "") + '" data-act="clVozPut" data-id="' + v.id + '" data-pos="ini">Al inicio</button><button class="btn sm' + (st.extra && st.extra.id === v.id && st.extra.pos === "fin" ? " primary" : "") + '" data-act="clVozPut" data-id="' + v.id + '" data-pos="fin">Al final</button><button class="btn sm ghost danger" data-act="clVozDel" data-id="' + v.id + '" aria-label="Borrar">' + ic("x") + "</button></div>").join("") : '<p class="muted" style="margin:6px 0">Aún no guardas ninguna.</p>') +
     (st.take ? '<label class="field" style="margin-top:8px"><span>Guardar esta grabación en Mis voces</span><div class="cl-row"><input type="text" id="clVozName" placeholder="Ej: Saludo FKG" maxlength="30"><button class="btn sm" data-act="clVozSave">Guardar</button></div></label>' : "") +
     '<div class="actions"><button class="btn primary" data-act="clVozMix"' + (busy || (!st.take && !st.extra) ? " disabled" : "") + ">" + ic("film") + "Crear video con mi voz</button>" + '<button class="btn ghost" data-act="clVozClose">Cerrar</button></div>' + busyUI("clVoz") +
     (st.res ? '<div class="cl-src"><div class="cl-srcn"><b>Listo: ' + esc(st.res.name) + '</b><span class="muted">' + (st.res.blob.size / 1048576).toFixed(1) + ' MB · quedó en la lista de arriba</span></div></div>' : "") + "</div>";
